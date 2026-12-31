@@ -487,7 +487,7 @@ let state = {
   aiReport:null, aiLoading:false, aiError:'',
   scoreHistory:[], autoSpeak:true, notificationsEnabled:false,
   monthlyPlan:{ goals:[], reviewComment:'', aiReview:null }, monthlyKey:null,
-  yearlyPlan:{ goals:[] }, yearlyYear:null, yearlyError:'', monthlyError:'', setupFlow:false, noteLoading:false
+  yearlyPlan:{ goals:[] }, yearlyYear:null, yearlyStatus:{}, yearlyError:'', monthlyError:'', setupFlow:false, noteLoading:false
 };
 
 function setState(patch){ state = {...state, ...patch}; render(); }
@@ -1066,7 +1066,7 @@ function screenMonthlyPlan(){
   const hasYearly = plannedGoals(yp);
   const hasGoals = mp.goals.some(g=>g.text);
   const tKey = targetMonthKey();
-  const yearLbl = state.yearlyYear || currentYear();
+  const yearLbl = state.yearlyYear || targetYear();
   const msg = setup
     ? `أحسنت! الآن لنختر أهداف ${label}. اختر من أهداف السنة ما تريد تحقيقه خلال هذا الشهر — خطوة صغيرة كل يوم تصنع فرقًا كبيرًا 🌿`
     : (isCurrent
@@ -1207,7 +1207,7 @@ async function finishOnboarding(){
   if(!DEMO_MODE && supabase && currentUserId){ await dbUpdateProfile(currentUserId, {onboarded:true}); }
   else{ await setJson(`ansahni:onboarded:${state.email}`, true); }
   stopSpeech();
-  const needsYearly = !plannedGoals(state.yearlyPlan);
+  const needsYearly = !yearlyHasAny();
   setState({screen: needsYearly ? 'yearly_plan' : 'home', setupFlow: needsYearly, onboardingIndex:0});
 }
 
@@ -1342,14 +1342,16 @@ function tabHome(){
 function tabPlan(){
   const tKey = targetMonthKey();
   const monthReady = state.monthlyKey===tKey && plannedGoals(state.monthlyPlan);
-  const yearlyReady = plannedGoals(state.yearlyPlan);
+  const yTarget = targetYear();
+  const yearlyReady = !!(state.yearlyStatus||{})[yTarget];
+  const prevYearHas = !!(state.yearlyStatus||{})[yTarget-1];
   const planningNext = tKey !== monthKey();
   return `${tabTitle('خطتي')}
   ${tasksReminderCard()}
   <div style="font-weight:800; font-size:14.5px; margin:22px 0 10px;">🎯 أهدافك</div>
   <div class="moment-card card" onclick="openYearlyPlan()">
     <div class="moment-icon" style="background:var(--amber-light); color:var(--amber);">🎯</div>
-    <div><div class="moment-title">أهداف السنة</div><div class="moment-sub">${yearlyReady ? 'راجع أهدافك السنوية وعدّلها' : 'ابدأ بتحديد أهداف هذه السنة 🌱'}</div></div>
+    <div><div class="moment-title">أهداف سنة ${yTarget}</div><div class="moment-sub">${yearlyReady ? 'راجع أهدافك السنوية وعدّلها' : (prevYearHas ? 'سنة جديدة، حدّد أهدافك لها 🌱' : 'ابدأ بتحديد أهداف السنة 🌱')}</div></div>
     <div class="check" style="color:#CFC8B4;">${ic.arrow}</div>
   </div>
   <div class="moment-card card" onclick="openMonthlyPlan()">
@@ -2603,6 +2605,10 @@ async function openMonthlyPlan(key){
 }
 /* ---- Planning annuel ---- */
 function currentYear(){ return new Date().getFullYear(); }
+/* fin d'année (à partir du 24 décembre) : le planning annuel concerne l'année suivante, comme pour le mois */
+function targetYear(){ return yearOfKey(targetMonthKey()); }
+function markYearly(year){ state.yearlyStatus = {...(state.yearlyStatus||{}), [year]: plannedGoals(state.yearlyPlan)}; }
+function yearlyHasAny(){ return Object.values(state.yearlyStatus||{}).some(Boolean); }
 function plannedGoals(plan){ return !!(plan && (plan.goals||[]).some(g=>g.text)); }
 function yearlyPlanKey(email, year){ return `ansahni:yearlyplan:${email}:${year}`; }
 async function loadYearlyPlan(year){
@@ -2610,28 +2616,36 @@ async function loadYearlyPlan(year){
   if(!DEMO_MODE && supabase && currentUserId){
     const row = await dbLoadOrCreateYearlyPlan(currentUserId, year);
     state.yearlyPlan = row ? { id: row.id, goals: row.goals || [] } : { goals: [] };
+    markYearly(year);
     return;
   }
   state.yearlyPlan = (await getJson(yearlyPlanKey(state.email, year), null)) || { goals: [] };
+  markYearly(year);
 }
 async function saveYearlyPlan(patch){
   state.yearlyPlan = {...state.yearlyPlan, ...patch};
   state.yearlyError = '';
+  markYearly(state.yearlyYear || targetYear());
   render();
   if(!DEMO_MODE && supabase && state.yearlyPlan.id){
     await dbUpdateYearlyPlan(state.yearlyPlan.id, { goals: state.yearlyPlan.goals });
     return;
   }
-  await setJson(yearlyPlanKey(state.email, state.yearlyYear || currentYear()), state.yearlyPlan);
+  await setJson(yearlyPlanKey(state.email, state.yearlyYear || targetYear()), state.yearlyPlan);
 }
 async function loadPlanningData(){
   try{
-    await loadYearlyPlan(currentYear());
+    await loadYearlyPlan(targetYear());
+    // fin d'année : on vérifie aussi si l'année en cours a des objectifs (pour ne pas bloquer un utilisateur existant)
+    if(!plannedGoals(state.yearlyPlan) && targetYear() !== currentYear()){
+      await loadYearlyPlan(currentYear());
+      await loadYearlyPlan(targetYear());
+    }
     await loadMonthlyPlan(targetMonthKey());
   }catch(e){ console.error('loadPlanningData error:', e); }
 }
 async function openYearlyPlan(year){
-  await loadYearlyPlan(typeof year === 'number' ? year : currentYear());
+  await loadYearlyPlan(typeof year === 'number' ? year : targetYear());
   go('yearly_plan');
 }
 let yearlyGoalCounter = 0;
@@ -2663,7 +2677,7 @@ const SMART_EXAMPLES = {
 };
 function screenYearlyPlan(){
   const yp = state.yearlyPlan;
-  const year = state.yearlyYear || currentYear();
+  const year = state.yearlyYear || targetYear();
   const setup = state.setupFlow;
   return `
   ${topbar('أهداف سنة '+year, setup ? null : "go('home')")}
@@ -2803,7 +2817,7 @@ async function startEveningFlow(){
 async function enterApp(onboarded){
   stopSpeech();
   await loadPlanningData();
-  const needsYearly = !plannedGoals(state.yearlyPlan);
+  const needsYearly = !yearlyHasAny();
   if(!onboarded){ setState({screen:'onboarding', onboardingIndex:0, authError:'', previewRealAuth:false}); return; }
   setState({ screen: needsYearly ? 'yearly_plan' : 'home', setupFlow: needsYearly, onboardingIndex:0, authError:'', previewRealAuth:false });
 }
@@ -2878,7 +2892,7 @@ async function doLogout(){
   }
   state.homeTab='home'; state.email=''; state.userName='';
   state.plan = newEmptyPlan();
-  state.yearlyPlan = { goals:[] }; state.yearlyYear = null; state.monthlyPlan = { goals:[], reviewComment:'', aiReview:null }; state.monthlyKey = null; state.setupFlow = false;
+  state.yearlyPlan = { goals:[] }; state.yearlyYear = null; state.yearlyStatus = {}; state.monthlyPlan = { goals:[], reviewComment:'', aiReview:null }; state.monthlyKey = null; state.setupFlow = false;
   stopSpeech(); setState({screen:'login'});
 }
 
@@ -2946,7 +2960,7 @@ function render(){
         state.userName = (acc && acc.fullName) || session.email.split('@')[0];
         await loadTodayPlan(session.email);
         await loadPlanningData();
-        const needsYearly = !plannedGoals(state.yearlyPlan);
+        const needsYearly = !yearlyHasAny();
         state.setupFlow = needsYearly;
         state.screen = needsYearly ? 'yearly_plan' : 'home';
       }
