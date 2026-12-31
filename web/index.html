@@ -55,6 +55,16 @@
     .app-header{ padding:14px 18px; }
     .app-panel{ margin:18px 12px 50px; padding:8px 18px 28px; border-radius:24px; }
   }
+  #bottomNav{ display:none; position:fixed; left:0; right:0; bottom:0; z-index:25; justify-content:center; pointer-events:none; }
+  #appRoot.has-nav #bottomNav{ display:flex; }
+  #appRoot.has-nav .app-panel{ margin-bottom:104px; }
+  .bnav{ pointer-events:auto; width:100%; max-width:640px; background:#fff; border-radius:22px 22px 0 0; box-shadow:0 -6px 22px rgba(31,45,40,.09);
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:8px 8px calc(8px + env(safe-area-inset-bottom)); box-sizing:border-box; }
+  .bnav button{ background:none; border:0; font-family:'Tajawal'; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:54px;
+    font-size:12px; font-weight:500; color:#5E6A60; cursor:pointer; border-radius:16px; transition:color .2s, background .2s; }
+  .bnav button svg{ fill:none; transition:fill .2s; }
+  .bnav button.active{ color:var(--sage-dark); font-weight:800; }
+  .bnav button.active svg{ fill:#DCEBDA; }
   .screen{ padding:22px 0 10px; animation:fadeIn .4s ease; position:relative; z-index:2; }
   @keyframes fadeIn{ from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);} }
   h1,h2,h3{ font-family:'Amiri', serif; margin:0; }
@@ -168,6 +178,7 @@
   <div class="glow-sun"></div>
   <div class="confetti-wrap" id="confettiWrap"></div>
   <header class="app-header" id="appHeader"></header>
+  <nav id="bottomNav" aria-label="التنقل الرئيسي"></nav>
   <div class="app-panel">
     <div class="screen" id="screen">
       <div style="text-align:center; padding-top:70px;">
@@ -483,6 +494,20 @@ function setState(patch){ state = {...state, ...patch}; render(); }
 function setCbt(patch){ state.cbt = {...state.cbt, ...patch}; render(); }
 function stopSpeech(){ if('speechSynthesis' in window) window.speechSynthesis.cancel(); }
 function go(screen){ stopSpeech(); setState({screen}); }
+/* ---------- القائمة السفلية: الرئيسية / خطتي / تقدّمي / حسابي ---------- */
+function setTab(tab){ stopSpeech(); state.homeTab = tab; state.screen = 'home'; render(); window.scrollTo(0,0); }
+function goHome(){ setTab('home'); }
+const NAV_TABS = [
+  { id:'home', label:'الرئيسية', svg:'<path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>' },
+  { id:'plan', label:'خطتي', svg:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>' },
+  { id:'progress', label:'تقدّمي', svg:'<path d="M5 20v-6M12 20V6M19 20v-10"/>' },
+  { id:'account', label:'حسابي', svg:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>' }
+];
+function renderBottomNav(){
+  const cur = state.homeTab || 'home';
+  return `<div class="bnav">${NAV_TABS.map(n=>`<button class="${n.id===cur?'active':''}" onclick="setTab('${n.id}')" ${n.id===cur?'aria-current="page"':''}>
+    <svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${n.svg}</svg>${n.label}</button>`).join('')}</div>`;
+}
 
 /* ---------- ICONS ---------- */
 const ic = {
@@ -773,7 +798,7 @@ function renderHeader(){
       style="${state.notificationsEnabled?'background:var(--amber); color:#fff;':''}" onclick="toggleNotifications()">${state.notificationsEnabled?ic.bell:ic.bellOff}</button>
     <button class="icon-btn" title="${state.autoSpeak?'إيقاف نطق ردود '+COMPANION_NAME:'تفعيل نطق ردود '+COMPANION_NAME}"
       style="${state.autoSpeak?'background:var(--sage); color:#fff;':''}" onclick="toggleAutoSpeak()">${state.autoSpeak?ic.speaker:ic.speakerOff}</button>
-    <button class="icon-btn" title="الرئيسية" onclick="go('home')">${ic.home}</button>
+    <button class="icon-btn" title="الرئيسية" onclick="goHome()">${ic.home}</button>
     <button class="icon-btn" title="تسجيل الخروج" onclick="doLogout()">${ic.logout}</button>
   </div>` : '<span></span>'}`;
 }
@@ -1287,12 +1312,21 @@ function screenSignup(){
   </div>`;
 }
 function setAuthMethod(m){ setState({authMethod:m, authError:''}); }
+function tabTitle(title){
+  return `<div class="topbar" style="margin-bottom:14px;">
+    <div style="text-align:right;"><div class="eyebrow">${arDateLong(new Date())}</div><h2 style="font-size:19px;">${title}</h2></div>
+    <span></span>
+  </div>`;
+}
 function screenHome(){
+  const tab = state.homeTab || 'home';
+  if(tab==='plan') return tabPlan();
+  if(tab==='progress') return tabProgress();
+  if(tab==='account') return tabAccount();
+  return tabHome();
+}
+function tabHome(){
   const streak = computeStreak(state.scoreHistory);
-  const tKey = targetMonthKey();
-  const monthReady = state.monthlyKey===tKey && plannedGoals(state.monthlyPlan);
-  const yearlyReady = plannedGoals(state.yearlyPlan);
-  const planningNext = tKey !== monthKey();
   return `
   <div class="topbar">
     <div style="text-align:right;">
@@ -1303,11 +1337,15 @@ function screenHome(){
   </div>
   ${plantCard()}
   ${exercisesBento()}
-  ${dailyTipCard()}
+  ${dailyTipCard()}`;
+}
+function tabPlan(){
+  const tKey = targetMonthKey();
+  const monthReady = state.monthlyKey===tKey && plannedGoals(state.monthlyPlan);
+  const yearlyReady = plannedGoals(state.yearlyPlan);
+  const planningNext = tKey !== monthKey();
+  return `${tabTitle('خطتي')}
   ${tasksReminderCard()}
-  ${todayScoreCard()}
-  ${rewardsCard()}
-  ${scoreChart()}
   <div style="font-weight:800; font-size:14.5px; margin:22px 0 10px;">🎯 أهدافك</div>
   <div class="moment-card card" onclick="openYearlyPlan()">
     <div class="moment-icon" style="background:var(--amber-light); color:var(--amber);">🎯</div>
@@ -1318,7 +1356,42 @@ function screenHome(){
     <div class="moment-icon" style="background:var(--sage-light); color:var(--sage);">📅</div>
     <div><div class="moment-title">أهداف ${monthLabel(tKey)}</div><div class="moment-sub">${monthReady ? 'عدّل أهدافك أو قيّم تقدّمك' : (planningNext ? 'حان وقت التخطيط للشهر القادم 📅' : 'اختر أهداف هذا الشهر من أهداف السنة')}</div></div>
     <div class="check" style="color:#CFC8B4;">${ic.arrow}</div>
+  </div>`;
+}
+function tabProgress(){
+  const streak = computeStreak(state.scoreHistory);
+  const emptyScore = state.plan.score ? '' : `<div class="card" style="text-align:center; padding:22px 14px;">
+    <div style="font-size:28px;">🌱</div>
+    <p class="muted" style="font-size:13px; margin-top:6px; line-height:1.8;">تظهر نقطة اليوم هنا بعد أن تُكمل أول تمرين.</p>
+  </div>`;
+  return `${tabTitle('تقدّمي')}
+  ${streak>0 ? `<div class="card" style="display:flex; align-items:center; gap:12px;">
+    <div style="font-size:26px;">🔥</div>
+    <div><div style="font-weight:800; font-size:16.5px;">${streak} ${streak===1?'يوم متتالٍ':'أيام متتالية'}</div><div class="muted" style="font-size:12px; margin-top:2px;">حافظ على استمراريتك، يومًا بعد يوم</div></div>
+  </div>` : ''}
+  ${todayScoreCard()}${emptyScore}
+  ${rewardsCard()}
+  ${scoreChart()}`;
+}
+function tabAccount(){
+  const sw = (on)=>`<span style="width:44px; height:26px; border-radius:13px; background:${on?'var(--sage)':'#CFC8B4'}; position:relative; flex-shrink:0; display:inline-block;"><span style="position:absolute; top:3px; ${on?'right':'left'}:3px; width:20px; height:20px; border-radius:50%; background:#fff;"></span></span>`;
+  return `${tabTitle('حسابي')}
+  <div class="card" style="display:flex; align-items:center; gap:14px;">
+    <div style="width:52px; height:52px; border-radius:50%; background:var(--sage-light); color:var(--sage-dark); display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:800; flex-shrink:0;">${esc((state.userName||'؟').trim().charAt(0))}</div>
+    <div><div style="font-weight:800; font-size:16px;">${esc(state.userName||'')}</div><div class="muted" style="font-size:12.5px; margin-top:2px;">مرحبًا بك في انصحني</div></div>
   </div>
+  <div style="font-weight:800; font-size:14.5px; margin:18px 0 10px;">الإعدادات</div>
+  <div class="card moment-card" onclick="toggleNotifications()">
+    <div class="moment-icon" style="background:var(--amber-light); color:var(--amber);">${state.notificationsEnabled?ic.bell:ic.bellOff}</div>
+    <div style="flex:1;"><div class="moment-title">تذكيرات اليوم</div><div class="moment-sub">${state.notificationsEnabled?'مفعّلة':'متوقفة'}</div></div>
+    ${sw(state.notificationsEnabled)}
+  </div>
+  <div class="card moment-card" onclick="toggleAutoSpeak()">
+    <div class="moment-icon" style="background:var(--sage-light); color:var(--sage);">${state.autoSpeak?ic.speaker:ic.speakerOff}</div>
+    <div style="flex:1;"><div class="moment-title">نطق ردود ${COMPANION_NAME}</div><div class="moment-sub">${state.autoSpeak?'مفعّل':'متوقف'}</div></div>
+    ${sw(state.autoSpeak)}
+  </div>
+  <button class="btn secondary" style="margin-top:6px;" onclick="doLogout()">${ic.logout} تسجيل الخروج</button>
   <p class="muted" style="text-align:center; font-size:11.5px; margin-top:22px; line-height:1.8;">
     بالتعاون مع د. فتحي سعيد<br>ومركز الإرشاد النفسي
   </p>`;
@@ -2803,7 +2876,7 @@ async function doLogout(){
     try{ await supabase.auth.signOut(); }catch(e){ console.error(e); }
     currentUserId = null;
   }
-  state.email=''; state.userName='';
+  state.homeTab='home'; state.email=''; state.userName='';
   state.plan = newEmptyPlan();
   state.yearlyPlan = { goals:[] }; state.yearlyYear = null; state.monthlyPlan = { goals:[], reviewComment:'', aiReview:null }; state.monthlyKey = null; state.setupFlow = false;
   stopSpeech(); setState({screen:'login'});
@@ -2817,6 +2890,9 @@ function render(){
   rootEl.dataset.theme = themeForScreen(state.screen);
   if(rootEl.dataset.theme==='evening') ensureStars();
   document.getElementById('appHeader').innerHTML = renderHeader();
+  const showNav = state.screen==='home';
+  rootEl.classList.toggle('has-nav', showNav);
+  document.getElementById('bottomNav').innerHTML = showNav ? renderBottomNav() : '';
   const el = document.getElementById('screen');
   let html='';
   switch(state.screen){
