@@ -16,9 +16,9 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const TIMEZONE = process.env.REMINDER_TIMEZONE || 'Africa/Tunis';
 
 const SLOTS = [
-  { name: 'morning', hour: 7, minute: 30, title: 'صباح الخير 🌿', body: 'ابدأ يومك بأذكار الصباح ومخططك — أنيس بانتظارك.' },
-  { name: 'midday', hour: 13, minute: 0, title: 'حان وقت استراحة قصيرة 🌱', body: 'خذ 5 دقائق لنشاط بسيط يعيد لك توازنك.' },
-  { name: 'evening', hour: 20, minute: 0, title: 'قبل أن ينتهي يومك 🌙', body: 'أنيس بانتظارك لإعادة صياغة أفكارك وأذكار المساء.' },
+  { name: 'morning', hour: 7, minute: 30, title: 'صباح الخير 🌿', body: 'ابدأ يومك بأذكار الصباح ومخطط يومك — أنيس بانتظارك.' },
+  { name: 'midday', hour: 13, minute: 0, title: 'حان وقت استراحة قصيرة 🌱', body: 'خذ دقائق لتمرين يخفف عنك — أنيس بانتظارك.' },
+  { name: 'evening', hour: 20, minute: 0, title: 'قبل أن ينتهي يومك 🌙', body: 'أنيس بانتظارك لأذكار المساء ولحظة هدوء قبل النوم.' },
 ];
 
 const handler = async () => {
@@ -55,7 +55,7 @@ const handler = async () => {
     try {
       const { data: plan } = await supabase
         .from('daily_plans')
-        .select('morning_adhkar_done, lunch_activity_done, evening_adhkar_done, breathing_exercise_done')
+        .select('morning_adhkar_done, evening_adhkar_done, cbt_done, act_done')
         .eq('user_id', sub.user_id)
         .eq('plan_date', todayStr)
         .maybeSingle();
@@ -63,8 +63,9 @@ const handler = async () => {
       let alreadyDone = false;
       if (plan) {
         if (activeSlot.name === 'morning') alreadyDone = plan.morning_adhkar_done;
-        if (activeSlot.name === 'midday') alreadyDone = plan.lunch_activity_done;
-        if (activeSlot.name === 'evening') alreadyDone = plan.evening_adhkar_done && plan.breathing_exercise_done;
+        // midi : on ne relance pas si l'utilisateur a déjà fait un exercice mental (CBT ou "كُنْ صَدِيقَكَ")
+        if (activeSlot.name === 'midday') alreadyDone = plan.cbt_done || plan.act_done;
+        if (activeSlot.name === 'evening') alreadyDone = plan.evening_adhkar_done;
       }
       if (alreadyDone) continue;
 

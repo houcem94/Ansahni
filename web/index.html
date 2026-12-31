@@ -270,6 +270,17 @@ function monthlyPlanToDbFields(mp){
 function mapDbMonthlyPlanToState(row){
   return { id: row.id, goals: row.goals || [], reviewComment: row.review_comment || '', aiReview: row.ai_review || null };
 }
+/* ---- Planning annuel ---- */
+async function dbLoadOrCreateYearlyPlan(userId, year){
+  const { data: existing } = await supabase.from('yearly_plans').select().eq('user_id', userId).eq('year', year).maybeSingle();
+  if(existing) return existing;
+  const { data: inserted, error } = await supabase.from('yearly_plans').insert({ user_id:userId, year, goals: [] }).select().single();
+  if(error){ console.error(error); return null; }
+  return inserted;
+}
+async function dbUpdateYearlyPlan(planId, fields){
+  try{ await supabase.from('yearly_plans').update(fields).eq('id', planId); }catch(e){ console.error(e); }
+}
 function planToDbFields(plan){
   return {
     morning_adhkar_done: plan.morningDone, tasks: plan.tasks,
@@ -279,6 +290,7 @@ function planToDbFields(plan){
     reminders_shown: plan.remindersShown || {},
     daily_tip: plan.dailyTip || null,
     act_done: plan.actDone || false, act_summary: plan.actSummary || null,
+    planning_done: plan.planningDone || false, cbt_done: plan.cbtDone || false,
     day_rating: plan.dayRating || null, day_review_notes: plan.dayNotes || null,
     day_score: plan.score, day_note: plan.dailyNote, points_awarded: plan.pointsAwarded,
     main_emotion: plan.mainEmotion || null
@@ -293,6 +305,7 @@ function mapDbPlanToState(row){
     remindersShown: row.reminders_shown || {},
     dailyTip: row.daily_tip || null,
     actDone: row.act_done || false, actSummary: row.act_summary || null,
+    planningDone: row.planning_done || false, cbtDone: row.cbt_done || false,
     dayRating: row.day_rating || 0, dayNotes: row.day_review_notes || '',
     score: row.day_score, dailyNote: row.day_note, pointsAwarded: row.points_awarded || false,
     mainEmotion: row.main_emotion || null
@@ -442,21 +455,25 @@ function computeStreak(history){
 
 /* ---------- Onboarding (premier login) ---------- */
 const ONBOARDING_SLIDES = [
-  { title:'صباحك يبدأ بسكينة', text:'صباحك يبدأ بسكينة معي. سأذكّرك بأذكار الصباح، ثم نحضّر معًا مخططًا بسيطًا لمهامك.' },
-  { title:'استراحة منتصف اليوم', text:'في استراحة الظهيرة، سأقترح عليك نشاطًا قصيرًا: تنفس، امتنان، مشي واعٍ، أو تحدٍّ إيجابي.' },
-  { title:'مساؤك لإعادة صياغة أفكارك', text:'في المساء، سأرافقك خطوة بخطوة لتحويل أفكارك المزعجة إلى أفكار أكثر توازنًا، ثم أذكار المساء وتمرين تنفس قبل النوم.' },
-  { title:'تابع تطورك يومًا بعد يوم', text:'كل يوم تكمله يمنحك نقطة من 100 وسلسلة أيام متتالية، ومكتبة نصائح عملية تناسب شعورك في كل لحظة. أراك قريبًا!' }
+  { title:'تمارين قصيرة تختارها بنفسك', text:'كل يوم أقترح عليك تمارين بسيطة: أذكار الصباح والمساء، ومخطط ليومك. تختار منها ما يناسبك، ولكل تمرين مرة واحدة في اليوم.' },
+  { title:'لأفكارك ومشاعرك', text:'حين تثقل عليك فكرة أو شعور، سأرافقك خطوة بخطوة: إعادة صياغة الأفكار بلطف، أو تمرين "كُنْ صَدِيقَكَ" لتتعامل مع نفسك كما تتعامل مع أعزّ أصدقائك.' },
+  { title:'أهدافك: سنة، ثم شهر', text:'سنبدأ معًا بتحديد أهداف سنتك، ثم نختار منها ما نحققه كل شهر. هكذا تتحول أحلامك الكبيرة إلى خطوات صغيرة قابلة للتحقيق.' },
+  { title:'تابع تطورك يومًا بعد يوم', text:'كل تمرين تنجزه يرفع نقطتك اليوم من 100، وتحصل على سلسلة أيام متتالية ونصيحة جديدة كل يوم. أراك قريبًا!' }
 ];
 
+function newEmptyPlan(){
+  return { morningDone:false, tasks:[], planningDone:false, cbtDone:false, lunchDone:false, lunchType:null, eveningAdhkarDone:false, breathingDone:false, dayRating:0, dayNotes:'', score:null, dailyNote:null, pointsAwarded:false, mainEmotion:null, breathingSkipped:false, dailyTip:null, actDone:false, actSummary:null };
+}
 let state = {
   screen:'login', authError:'', email:'',
-  plan:{ morningDone:false, tasks:[], lunchDone:false, lunchType:null, eveningAdhkarDone:false, breathingDone:false, dayRating:0, dayNotes:'', score:null, dailyNote:null, pointsAwarded:false, mainEmotion:null, breathingSkipped:false, dailyTip:null, actDone:false, actSummary:null },
+  plan:newEmptyPlan(),
   cbt:{ step:0, showReflection:false, reflectionText:'', reflectionLoading:false,
     automaticThought:'', beliefBefore:50, emotion:'', emotionIntensity:50, evidenceFor:'', evidenceAgainst:'',
     helpsNow:null, harmsNow:null, thinkingErrors:[], newThoughtUser:'', beliefAfter:50, beliefOldAfter:50 },
   aiReport:null, aiLoading:false, aiError:'',
   scoreHistory:[], autoSpeak:true, notificationsEnabled:false,
-  monthlyPlan:{ goals:[], reviewComment:'', aiReview:null }
+  monthlyPlan:{ goals:[], reviewComment:'', aiReview:null }, monthlyKey:null,
+  yearlyPlan:{ goals:[] }, yearlyYear:null, yearlyError:'', monthlyError:'', setupFlow:false, noteLoading:false
 };
 
 function setState(patch){ state = {...state, ...patch}; render(); }
@@ -649,9 +666,9 @@ function checkReminders(){
   if(!state.plan || !state.email) return;
   const now = new Date();
   const slots = [
-    { key:'morning', done: state.plan.morningDone, t:REMINDER_TIMES.morning, title:'حان وقت أذكار الصباح ☀️', body:'ابدأ يومك مع أنيس — أذكار الصباح وتحضير مخططك بانتظارك.' },
-    { key:'midday', done: state.plan.lunchDone, t:REMINDER_TIMES.midday, title:'وقت استراحة قصيرة 🌿', body:'خصص خمس دقائق لنفسك الآن.' },
-    { key:'evening', done: (state.plan.eveningAdhkarDone && state.plan.breathingDone), t:REMINDER_TIMES.evening, title:'حان وقت مراجعة يومك 🌙', body:'أذكار المساء وإعادة صياغة الأفكار بانتظارك مع أنيس.' },
+    { key:'morning', done: state.plan.morningDone, t:REMINDER_TIMES.morning, title:'حان وقت أذكار الصباح ☀️', body:'ابدأ يومك مع أنيس — أذكار الصباح ثم مخطط يومك بانتظارك.' },
+    { key:'midday', done: (state.plan.cbtDone || state.plan.actDone), t:REMINDER_TIMES.midday, title:'وقت استراحة قصيرة 🌿', body:'خصّص دقائق لتمرين يخفف عنك — أنيس بانتظارك.' },
+    { key:'evening', done: state.plan.eveningAdhkarDone, t:REMINDER_TIMES.evening, title:'حان وقت أذكار المساء 🌙', body:'اختم يومك بالأذكار ولحظة هدوء مع أنيس.' },
   ];
   const shown = {...(state.plan.remindersShown||{})};
   let changed = false;
@@ -790,36 +807,88 @@ const SLOT_META = {
   midday:{ emoji:'🌿', label:'الظهيرة', title:'حان وقت استراحة قصيرة', text:'نشاط بسيط لخمس دقائق يعيد لك توازنك.', action:"go('lunch_today')", cta:'خذ استراحتك', bg:'linear-gradient(135deg,#EAF4EE,#DCEEE4)', color:'var(--sage)' },
   evening:{ emoji:'🌙', label:'المساء', title:'حان وقت مراجعة يومك', text:'إعادة صياغة الأفكار، أذكار المساء، وتنفس قبل النوم.', action:"go('evening_intro')", cta:'ابدأ مساءك', bg:'linear-gradient(135deg,#E7E4F2,#F3EFE4)', color:'var(--dusk)' }
 };
-function heroCard(){
-  const slot = currentTimeSlot();
+/* ---------- تمارين اليوم: مساعدات ---------- */
+function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function adhkarKind(){ return new Date().getHours() < 15 ? 'sabah' : 'masa'; }
+function openAdhkar(){
+  const kind = adhkarKind();
+  const done = kind==='sabah' ? state.plan.morningDone : state.plan.eveningAdhkarDone;
+  if(done) return;
+  go(kind==='sabah' ? 'morning_adhkar' : 'evening_adhkar');
+}
+async function finishAdhkar(kind){
+  await patchPlan(kind==='sabah' ? {morningDone:true} : {eveningAdhkarDone:true});
+  await refreshDayScore();
+  go('home');
+}
+async function finishPlanning(){
+  if(state.plan.tasks.length>0){
+    await patchPlan({planningDone:true});
+    await refreshDayScore();
+  }
+  go('home');
+}
+function exerciseCard(e){
+  const locked = e.done || e.soon;
+  const sub = e.done ? e.doneText : e.sub;
+  return `<div class="moment-card card" style="${locked?'opacity:.55; cursor:default;':''}" ${locked?'':`onclick="${e.action}"`}>
+    <div class="moment-icon" style="background:${e.bg}; color:${e.color};">${e.icon}</div>
+    <div><div class="moment-title">${e.title}</div><div class="moment-sub">${sub}</div></div>
+    <div class="check" style="color:${e.done?'var(--sage)':'#CFC8B4'};">${e.done?ic.check:(e.soon?'':ic.arrow)}</div>
+  </div>`;
+}
+function exercisesMenu(){
   const p = state.plan;
-  const doneMap = { morning:p.morningDone, midday:p.lunchDone, evening:(p.eveningAdhkarDone && p.breathingDone) };
-  const order = ['morning','midday','evening'];
-  const arrivedSlots = order.slice(0, order.indexOf(slot)+1); // لا نقترح أبدًا فترة لم يحن وقتها بعد
-  let activeSlot = arrivedSlots.find(s=>!doneMap[s]);
-  if(!activeSlot) activeSlot = slot; // كل ما حان وقته اليوم أُنجز بالفعل
-  const m = SLOT_META[activeSlot];
-  const isDone = doneMap[activeSlot];
-  const isFullyDoneForNow = isDone && activeSlot===slot;
+  const sabah = adhkarKind()==='sabah';
   return `
-  <div class="card" style="background:${m.bg}; border:none; padding:22px;">
+  <div style="font-weight:800; font-size:14.5px; margin:22px 0 4px;">تمارين اليوم</div>
+  <p class="muted" style="font-size:12px; margin:0 0 10px;">كل تمرين متاح مرة واحدة في اليوم — اختر ما يناسبك الآن</p>
+  ${exerciseCard({ icon:'📝', bg:'var(--amber-light)', color:'var(--amber)', title:'مخطط اليوم', sub:'حدّد مهامك لهذا اليوم', done:p.planningDone, doneText:'تم اليوم، موعدنا غدًا 🌿', action:"go('morning_planning')" })}
+  ${exerciseCard({ icon: sabah?ic.sun:ic.moon, bg: sabah?'var(--amber-light)':'var(--dusk-light)', color: sabah?'var(--amber)':'var(--dusk)',
+      title: sabah?'الأذكار — الصباح':'الأذكار — المساء', sub: sabah?'ابدأ يومك بذكر الله':'اختم يومك بذكر الله',
+      done: sabah?p.morningDone:p.eveningAdhkarDone,
+      doneText: sabah?'تمّت أذكار الصباح 🌿 وأذكار المساء بانتظارك بعد الظهر':'تمّت أذكار المساء، موعدنا غدًا 🌙', action:'openAdhkar()' })}
+  ${exerciseCard({ icon:'🧠', bg:'var(--sage-light)', color:'var(--sage)', title:'إعادة صياغة الأفكار', sub:'5 خطوات — إن شغلتك فكرة مزعجة', done:p.cbtDone, doneText:'تم اليوم، موعدنا غدًا 🌿', action:'startEveningFlow()' })}
+  ${exerciseCard({ icon:'🤲', bg:'#FDEDE9', color:'var(--danger)', title:'كُنْ صَدِيقَكَ', sub:'دقيقتان لتتقبّل نفسك بلطف', done:p.actDone, doneText:'تم اليوم، موعدنا غدًا 🌿', action:"startActFlow('home')" })}
+  ${exerciseCard({ icon:'🌱', bg:'var(--sand-deep)', color:'var(--ink-soft)', title:'جلد الذات', sub:'قريبًا — تمرين جديد قيد الإعداد', soon:true })}`;
+}
+function heroCard(){
+  const p = state.plan;
+  const sabah = adhkarKind()==='sabah';
+  const adhkar = { done: sabah?p.morningDone:p.eveningAdhkarDone, emoji: sabah?'☀️':'🌙', label: sabah?'الصباح':'المساء',
+    title: sabah?'ابدأ يومك بأذكار الصباح':'اختم يومك بأذكار المساء',
+    text: sabah?'دقائق من الذكر تمنح يومك سكينة وبركة.':'دقائق من الذكر قبل أن ينتهي يومك.',
+    action:'openAdhkar()', cta:'ابدأ الأذكار',
+    bg: sabah?'linear-gradient(135deg,#FDF3E0,#F8E7C4)':'linear-gradient(135deg,#E7E4F2,#F3EFE4)', color: sabah?'var(--amber)':'var(--dusk)' };
+  const planning = { done:p.planningDone, emoji:'📝', label:'مخطط اليوم', title:'خطّط ليومك',
+    text:'اكتب مهامك لهذا اليوم، فالوضوح يمنحك هدوءًا.', action:"go('morning_planning')", cta:'ابدأ المخطط',
+    bg:'linear-gradient(135deg,#FDF3E0,#F8E7C4)', color:'var(--amber)' };
+  const cbt = { done:p.cbtDone, emoji:'🧠', label:'أفكارك', title:'هل تشغلك فكرة الآن؟',
+    text:'أعد صياغتها بلطف في أقل من دقيقتين.', action:'startEveningFlow()', cta:'ابدأ التمرين',
+    bg:'linear-gradient(135deg,#EAF4EE,#DCEEE4)', color:'var(--sage)' };
+  const friend = { done:p.actDone, emoji:'🤲', label:'كُنْ صَدِيقَكَ', title:'كن صديقًا لنفسك',
+    text:'تمرين قصير لتتقبّل نفسك كما تتقبّل أعزّ أصدقائك.', action:"startActFlow('home')", cta:'ابدأ التمرين',
+    bg:'linear-gradient(135deg,#FDEDE9,#F3EFE4)', color:'var(--danger)' };
+  const order = sabah ? [adhkar, planning, cbt, friend] : [adhkar, cbt, friend, planning];
+  const next = order.find(x=>!x.done);
+  if(!next){
+    return `<div class="card" style="background:linear-gradient(135deg,#EAF4EE,#DCEEE4); border:none; padding:22px; text-align:center;">
+      <div style="font-size:34px;">🎉</div>
+      <div style="font-weight:800; font-size:16.5px; margin-top:6px;">أحسنت! أكملت تمارين اليوم</div>
+      <p style="font-size:13.5px; margin:10px 0 0; color:var(--ink-soft);">استمتع بوقتك، وموعدنا غدًا بإذن الله 🌿</p>
+    </div>`;
+  }
+  return `
+  <div class="card" style="background:${next.bg}; border:none; padding:22px;">
     <div style="display:flex; align-items:center; gap:14px;">
-      <div style="font-size:34px;">${m.emoji}</div>
+      <div style="font-size:34px;">${next.emoji}</div>
       <div style="flex:1;">
-        <div class="eyebrow" style="color:${m.color};">${m.label}</div>
-        <div style="font-weight:800; font-size:16.5px;">${isDone? 'أحسنت! أكملت هذه المرحلة 🎉' : m.title}</div>
+        <div class="eyebrow" style="color:${next.color};">${next.label}</div>
+        <div style="font-weight:800; font-size:16.5px;">${next.title}</div>
       </div>
     </div>
-    <p style="font-size:13.5px; margin:12px 0 14px; color:var(--ink-soft);">${isDone? (isFullyDoneForNow? 'استمتع بوقتك، وسنذكّرك عند اقتراب الموعد التالي 🌿' : 'انتقل إلى القسم التالي عندما يحين وقته.') : m.text}</p>
-    ${!isDone ? `<button class="btn" onclick="${m.action}">${m.cta}</button>` : ''}
-  </div>
-  <div style="display:flex; gap:8px; margin:12px 0 18px;">
-    ${['morning','midday','evening'].map(s=>`
-    <div style="flex:1; display:flex; align-items:center; gap:6px; background:var(--white); border-radius:12px; padding:8px 10px; opacity:${s===activeSlot?1:.6};">
-      <span style="font-size:15px;">${SLOT_META[s].emoji}</span>
-      <span style="font-size:11px; font-weight:700; flex:1;">${SLOT_META[s].label}</span>
-      <span style="color:${doneMap[s]?'var(--sage)':'#CFC8B4'};">${doneMap[s]?ic.check:'○'}</span>
-    </div>`).join('')}
+    <p style="font-size:13.5px; margin:12px 0 14px; color:var(--ink-soft);">${next.text}</p>
+    <button class="btn" onclick="${next.action}">${next.cta}</button>
   </div>`;
 }
 
@@ -891,29 +960,73 @@ function screenVideoDetail(){
   </div>
   <button class="btn" style="margin-top:14px;" onclick="${back}">رجوع</button>`;
 }
+function toggleMonthlyFromYearly(yid){
+  const yg = state.yearlyPlan.goals.find(g=>g.id===yid);
+  if(!yg) return;
+  const exists = state.monthlyPlan.goals.some(g=>g.yearlyId===yid);
+  const goals = exists
+    ? state.monthlyPlan.goals.filter(g=>g.yearlyId!==yid)
+    : [...state.monthlyPlan.goals, { id:'m-'+Date.now()+'-'+(monthlyGoalCounter++), category:yg.category, text:yg.text, yearlyId:yid, rating:null }];
+  saveMonthlyPlan({goals});
+}
+function finishMonthlyPlan(){
+  const hasGoals = state.monthlyPlan.goals.some(g=>g.text);
+  if(state.setupFlow && !hasGoals){ setState({monthlyError:'اختر هدفًا واحدًا على الأقل من أهداف السنة للمتابعة 🌱'}); return; }
+  setState({setupFlow:false, monthlyError:''});
+  go('home');
+}
 function screenMonthlyPlan(){
   const mp = state.monthlyPlan;
-  const monthLabel = new Date().toLocaleDateString('ar-EG',{month:'long', year:'numeric'});
+  const key = state.monthlyKey || targetMonthKey();
+  const label = monthLabel(key);
+  const isCurrent = key === monthKey();
+  const setup = state.setupFlow;
+  const yp = state.yearlyPlan;
+  const hasYearly = plannedGoals(yp);
   const hasGoals = mp.goals.some(g=>g.text);
+  const tKey = targetMonthKey();
+  const yearLbl = state.yearlyYear || currentYear();
+  const msg = setup
+    ? `أحسنت! الآن لنختر أهداف ${label}. اختر من أهداف السنة ما تريد تحقيقه خلال هذا الشهر — خطوة صغيرة كل يوم تصنع فرقًا كبيرًا 🌿`
+    : (isCurrent
+        ? `اختر من أهداف السنة ما تريد تحقيقه خلال ${label}. يمكنك تعديل صياغة كل هدف ليصبح أدق وأقرب لهذا الشهر.`
+        : `اقترب الشهر من نهايته، فلنخطط للشهر القادم (${label}). اختر من أهداف السنة ما تريد تحقيقه فيه.`);
   return `
-  ${topbar('خطة الشهر', "go('home')")}
-  <p class="muted" style="margin-bottom:14px; font-size:13.5px;">${monthLabel} — أضف هدفًا أو أكثر لكل جانب من جوانب حياتك هذا الشهر</p>
-  ${MONTHLY_CATEGORIES.map(c=>{
-    const goalsInCat = mp.goals.filter(g=>g.category===c.key);
+  ${topbar('خطة الشهر', setup ? null : "go('home')")}
+  ${companionSpeech(msg, 44)}
+  <p class="muted" style="margin:12px 0 14px; font-size:13px;">${label} — اختر ما يمكنك إنجازه فعلًا خلال شهر واحد، ولا تُكثر حتى لا تُرهق نفسك.</p>
+  ${!hasYearly ? `<div class="card" style="text-align:center;">
+    <p style="font-size:13.5px; margin-bottom:12px;">لا توجد أهداف سنوية بعد لتختار منها.</p>
+    <button class="btn" onclick="openYearlyPlan(${yearLbl})">🎯 ضع أهداف السنة أولًا</button>
+  </div>` : `<p class="muted" style="font-size:12px; margin:0 0 10px;">من أهداف سنة ${yearLbl}:</p>`}
+  ${hasYearly ? MONTHLY_CATEGORIES.map(c=>{
+    const yGoals = yp.goals.filter(g=>g.category===c.key && g.text);
+    const legacy = mp.goals.filter(g=>g.category===c.key && !g.yearlyId);
+    if(yGoals.length===0 && legacy.length===0) return '';
     return `<div class="card">
       <label style="font-weight:700; font-size:13.5px; display:block; margin-bottom:10px;">${c.emoji} ${c.label}</label>
-      ${goalsInCat.map(g=>`<div class="row" style="margin-bottom:8px;">
-        <input class="field" style="flex:1;" value="${g.text}" oninput="renameMonthlyGoalSilent('${g.id}', this.value)" onchange="renameMonthlyGoal('${g.id}', this.value)" />
+      ${yGoals.map(yg=>{
+        const mg = mp.goals.find(g=>g.yearlyId===yg.id);
+        return `<div style="margin-bottom:12px;">
+          <div class="task-item" style="gap:10px; cursor:pointer;" onclick="toggleMonthlyFromYearly('${yg.id}')">
+            <div class="checkbox ${mg?'done':''}">${mg?ic.check:''}</div>
+            <span style="flex:1; font-size:13.5px;">${esc(yg.text)}</span>
+          </div>
+          ${mg ? `<input class="field" style="margin-top:8px;" value="${esc(mg.text)}" placeholder="صياغتك لهذا الهدف في هذا الشهر" oninput="renameMonthlyGoalSilent('${mg.id}', this.value)" onchange="renameMonthlyGoal('${mg.id}', this.value)" />` : ''}
+        </div>`;
+      }).join('')}
+      ${legacy.map(g=>`<div class="row" style="margin-bottom:8px;">
+        <input class="field" style="flex:1;" value="${esc(g.text)}" oninput="renameMonthlyGoalSilent('${g.id}', this.value)" onchange="renameMonthlyGoal('${g.id}', this.value)" />
         <button class="icon-btn" style="width:40px; height:40px; flex-shrink:0;" title="حذف" onclick="deleteMonthlyGoal('${g.id}')">✕</button>
       </div>`).join('')}
-      <div class="row">
-        <input class="field" id="newgoal-${c.key}" placeholder="أضف هدفًا جديدًا..." style="flex:1;" onkeydown="if(event.key==='Enter')addMonthlyGoal('${c.key}')" />
-        <button class="btn" style="width:44px; padding:0; flex-shrink:0;" onclick="addMonthlyGoal('${c.key}')">+</button>
-      </div>
     </div>`;
-  }).join('')}
-  ${hasGoals ? `<button class="btn secondary" style="margin-top:6px;" onclick="go('monthly_review')">📝 تقييم هذا الشهر</button>` : ''}
-  ${mp.aiReview ? companionSpeech(mp.aiReview, 40) : ''}`;
+  }).join('') : ''}
+  ${state.monthlyError ? `<div class="error-text" style="text-align:center; margin-bottom:8px;">${state.monthlyError}</div>` : ''}
+  <button class="btn" style="margin-top:6px;" onclick="finishMonthlyPlan()">${setup ? 'حفظ والبدء 🚀' : 'حفظ والعودة'}</button>
+  ${(!setup && isCurrent && hasGoals) ? `<button class="btn secondary" style="margin-top:10px;" onclick="go('monthly_review')">📝 تقييم هذا الشهر</button>` : ''}
+  ${(!setup && isCurrent && tKey!==key) ? `<button class="link-btn" style="display:block; text-align:center; width:100%; margin-top:12px;" onclick="openMonthlyPlan('${tKey}')">📅 التخطيط للشهر القادم ←</button>` : ''}
+  ${(!setup && !isCurrent) ? `<button class="link-btn" style="display:block; text-align:center; width:100%; margin-top:12px;" onclick="openMonthlyPlan('${monthKey()}')">📝 تقييم الشهر الحالي ←</button>` : ''}
+  ${(isCurrent && mp.aiReview) ? `<div style="margin-top:14px;">${companionSpeech(mp.aiReview, 40)}</div>` : ''}`;
 }
 function screenMonthlyReview(){
   const mp = state.monthlyPlan;
@@ -1009,7 +1122,9 @@ function onboardingNext(){
 async function finishOnboarding(){
   if(!DEMO_MODE && supabase && currentUserId){ await dbUpdateProfile(currentUserId, {onboarded:true}); }
   else{ await setJson(`ansahni:onboarded:${state.email}`, true); }
-  stopSpeech(); setState({screen:'home', onboardingIndex:0});
+  stopSpeech();
+  const needsYearly = !plannedGoals(state.yearlyPlan);
+  setState({screen: needsYearly ? 'yearly_plan' : 'home', setupFlow: needsYearly, onboardingIndex:0});
 }
 
 function topbar(title, onBack, onLogout){
@@ -1053,7 +1168,7 @@ function screenLogin(){
     <p style="font-weight:700; color:var(--sage); margin-top:4px; font-size:14.5px;">${APP_SLOGAN}</p>
     <p class="muted" style="margin-top:8px; font-size:14px;">مرافقك اليومي للتحسّن التدريجي</p>
     <p style="margin:16px auto 0; max-width:340px; font-size:13.5px; line-height:1.9; color:var(--ink-soft);">
-      كل يوم معك: أذكار الصباح وتخطيط بسيط، استراحة منتصف اليوم، وفي المساء
+      كل يوم معك: تمارين قصيرة تختارها بنفسك، كأذكار الصباح والمساء ومخطط يومك، وحين تحتاج
       يرافقك <b style="color:var(--sage-dark);">${COMPANION_NAME}</b> خطوة بخطوة لإعادة صياغة أفكارك بلطف —
       حتى تنام مرتاح البال، وتتابع تطورك يومًا بعد يوم. 🌿
     </p>
@@ -1114,9 +1229,11 @@ function screenSignup(){
 }
 function setAuthMethod(m){ setState({authMethod:m, authError:''}); }
 function screenHome(){
-  const p = state.plan;
-  const today = state.scoreHistory.find(h=>h.date===todayStr());
   const streak = computeStreak(state.scoreHistory);
+  const tKey = targetMonthKey();
+  const monthReady = state.monthlyKey===tKey && plannedGoals(state.monthlyPlan);
+  const yearlyReady = plannedGoals(state.yearlyPlan);
+  const planningNext = tKey !== monthKey();
   return `
   <div class="topbar">
     <span></span>
@@ -1131,45 +1248,22 @@ function screenHome(){
     <div><div style="font-weight:800; font-size:16.5px;">${streak} ${streak===1?'يوم متتالٍ':'أيام متتالية'}</div><div class="muted" style="font-size:12px; margin-top:2px;">حافظ على استمراريتك، يومًا بعد يوم</div></div>
   </div>` : ''}
   ${heroCard()}
-  <div class="card" style="${state.plan.actDone?'opacity:.55;':'cursor:pointer;'} background:linear-gradient(135deg,#FDEDE9,#F3EFE4); border:1px solid #F3CFC5;" ${state.plan.actDone?'':`onclick="startActFlow('home')"`}>
-    <div style="display:flex; align-items:center; gap:12px;">
-      <div class="moment-icon" style="background:#fff; color:var(--danger);">🤲</div>
-      <div style="flex:1;">
-        <div style="font-weight:800; font-size:14.5px; color:var(--danger);">SOS — كُنْ صَدِيقَكَ</div>
-        <div class="muted" style="font-size:12px; margin-top:2px;">${state.plan.actDone? 'استخدمته اليوم، موعدنا غدًا 🌿' : 'تحتاج كلمة داعمة الآن؟ تمرين سريع لتقبّل نفسك'}</div>
-      </div>
-    </div>
-  </div>
+  ${exercisesMenu()}
+  <div style="height:8px;"></div>
   ${tasksReminderCard()}
-  ${today ? `<div class="card" style="display:flex; align-items:center; gap:14px;">
-    <div class="score-badge" style="--pct:${today.score};"><div class="score-badge-inner">${today.score}</div></div>
-    <div><div style="font-weight:700; font-size:14.5px;">نقطتك اليوم</div><div class="muted" style="font-size:12.5px; margin-top:3px;">${today.note ? today.note.slice(0,60)+'…' : 'أحسنت على مجهودك اليوم'}</div></div>
-  </div>` : ''}
+  ${todayScoreCard()}
   ${rewardsCard()}
   ${scoreChart()}
-
-  <div style="font-weight:800; font-size:14.5px; margin:22px 0 10px;">برنامجك اليومي</div>
-  <div class="moment-card card" style="${p.morningDone?'opacity:.55; cursor:default;':''}" ${p.morningDone?'':`onclick="go('morning_adhkar')"`}>
-    <div class="moment-icon" style="background:var(--amber-light); color:var(--amber);">${ic.sun}</div>
-    <div><div class="moment-title">بداية اليوم</div><div class="moment-sub">${p.morningDone? 'تم اليوم، موعدنا غدًا 🌿' : 'أذكار الصباح وتحضير المخطط'}</div></div>
-    <div class="check" style="color:${p.morningDone?'var(--sage)':'#CFC8B4'};">${p.morningDone?ic.check:ic.arrow}</div>
-  </div>
-  <div class="moment-card card" style="${p.lunchDone?'opacity:.55; cursor:default;':''}" ${p.lunchDone?'':`onclick="go('lunch_today')"`}>
-    <div class="moment-icon" style="background:var(--sage-light); color:var(--sage);">${ic.spa}</div>
-    <div><div class="moment-title">استراحة الظهيرة</div><div class="moment-sub">${p.lunchDone? 'تم اليوم، موعدنا غدًا 🌿' : 'نشاط قصير: تنفس، امتنان، مشي...'}</div></div>
-    <div class="check" style="color:${p.lunchDone?'var(--sage)':'#CFC8B4'};">${p.lunchDone?ic.check:ic.arrow}</div>
-  </div>
-  <div class="moment-card card" style="${(p.eveningAdhkarDone&&p.breathingDone)?'opacity:.55; cursor:default;':''}" ${(p.eveningAdhkarDone&&p.breathingDone)?'':`onclick="go('evening_intro')"`}>
-    <div class="moment-icon" style="background:var(--dusk-light); color:var(--dusk);">${ic.moon}</div>
-    <div><div class="moment-title">نهاية اليوم</div><div class="moment-sub">${(p.eveningAdhkarDone&&p.breathingDone)? 'تم اليوم، موعدنا غدًا 🌙' : 'إعادة صياغة الأفكار، أذكار وتنفس'}</div></div>
-    <div class="check" style="color:${(p.eveningAdhkarDone&&p.breathingDone)?'var(--sage)':'#CFC8B4'};">${(p.eveningAdhkarDone&&p.breathingDone)?ic.check:ic.arrow}</div>
-  </div>
-
   ${dailyTipCard()}
-  <div style="font-weight:800; font-size:14.5px; margin:22px 0 10px;">📅 خطة الشهر</div>
+  <div style="font-weight:800; font-size:14.5px; margin:22px 0 10px;">🎯 أهدافك</div>
+  <div class="moment-card card" onclick="openYearlyPlan()">
+    <div class="moment-icon" style="background:var(--amber-light); color:var(--amber);">🎯</div>
+    <div><div class="moment-title">أهداف السنة</div><div class="moment-sub">${yearlyReady ? 'راجع أهدافك السنوية وعدّلها' : 'ابدأ بتحديد أهداف هذه السنة 🌱'}</div></div>
+    <div class="check" style="color:#CFC8B4;">${ic.arrow}</div>
+  </div>
   <div class="moment-card card" onclick="openMonthlyPlan()">
     <div class="moment-icon" style="background:var(--sage-light); color:var(--sage);">📅</div>
-    <div><div class="moment-title">أهداف هذا الشهر</div><div class="moment-sub">حدد أهدافك، وقيّم تقدّمك في نهاية الشهر</div></div>
+    <div><div class="moment-title">أهداف ${monthLabel(tKey)}</div><div class="moment-sub">${monthReady ? 'عدّل أهدافك أو قيّم تقدّمك' : (planningNext ? 'حان وقت التخطيط للشهر القادم 📅' : 'اختر أهداف هذا الشهر من أهداف السنة')}</div></div>
     <div class="check" style="color:#CFC8B4;">${ic.arrow}</div>
   </div>
   <p class="muted" style="text-align:center; font-size:11.5px; margin-top:22px; line-height:1.8;">
@@ -1194,7 +1288,7 @@ function tasksReminderCard(){
     </div>
   </div>`;
 }
-function toggleHomeTask(i){ state.plan.tasks[i].done = !state.plan.tasks[i].done; patchPlan({tasks: state.plan.tasks}); }
+function toggleHomeTask(i){ state.plan.tasks[i].done = !state.plan.tasks[i].done; patchPlan({tasks: state.plan.tasks}).then(()=>{ if(state.plan.planningDone) refreshDayScore(); }); }
 const DAILY_TIP_SYSTEM_PROMPT = `أنت ${COMPANION_NAME}، مرافق داعم ضمن تطبيق "انصحني". اكتب نصيحة عملية قصيرة ومختلفة، تجمع بين البعد النفسي والروحي، تناسب أي شخص في يوم عادي (ليست لمشكلة محددة).
 نوّع كل مرة بين مواضيع مثل: الصبر، الشكر، ضبط النفس، التفاؤل، العلاقات، الإنتاجية، الراحة النفسية، حسن الظن، التسامح، إلخ.
 مهم جدًا: إن أُعطيت قائمة بعناوين استُخدمت في الأيام السابقة، فيجب أن يكون عنوان اليوم وموضوعه مختلفين عنها تمامًا — لا تكرر نفس الفكرة أو صياغة قريبة منها.
@@ -1312,13 +1406,14 @@ function screenMorningAdhkar(){
     <p style="font-weight:700; color:var(--sage-dark); text-align:center; margin-bottom:16px; font-size:14px;">خذ نفسًا هادئًا، وابدأ يومك بذكر الله 🌿</p>
     ${MORNING_ADHKAR.map((a,i)=>`<p style="font-family:'Amiri'; font-size:16px; line-height:2.15; margin:0 0 ${i<MORNING_ADHKAR.length-1?'16px':'0'}; ${i<MORNING_ADHKAR.length-1?'padding-bottom:16px; border-bottom:1px solid var(--sand-deep);':''}">${a}</p>`).join('')}
   </div>
-  <button class="btn" style="margin-top:14px;" onclick="patchPlan({morningDone:true}); go('morning_planning')">أنهيت الأذكار، انتقل إلى المخطط</button>`;
+  <button class="btn" style="margin-top:14px;" onclick="finishAdhkar('sabah')">أنهيت الأذكار</button>`;
 }
 function screenMorningPlanning(){
   const tasks = state.plan.tasks;
   return `
-  ${topbar('مخطط اليوم', "go('morning_adhkar')")}
-  <p class="muted" style="margin-bottom:10px; font-size:14px;">ماذا تريد إنجازه اليوم؟</p>
+  ${topbar('مخطط اليوم', "go('home')")}
+  <p class="muted" style="margin-bottom:4px; font-size:14px;">ماذا تريد إنجازه اليوم؟</p>
+  <p class="muted" style="margin-bottom:12px; font-size:12px;">بعد الحفظ يُغلق هذا التمرين حتى الغد، وتستطيع إضافة مهام جديدة من الصفحة الرئيسية.</p>
   <div class="row" style="margin-bottom:14px;">
     <input class="field" id="taskInput" placeholder="أضف مهمة..." onkeydown="if(event.key==='Enter')addTask()"/>
     <button class="btn" style="width:52px; padding:0;" onclick="addTask()">+</button>
@@ -1332,7 +1427,7 @@ function screenMorningPlanning(){
         <button class="icon-btn" style="width:32px; height:32px; flex-shrink:0;" title="حذف" onclick="deleteTask(${i})">✕</button>
       </div>`).join('')}
   </div>
-  <button class="btn" onclick="go('home')">حفظ المخطط والعودة</button>`;
+  <button class="btn" onclick="finishPlanning()">${tasks.length>0 ? 'حفظ المخطط والعودة' : 'العودة'}</button>`;
 }
 function renameTask(i, value){
   const val = value.trim();
@@ -1494,7 +1589,7 @@ async function cbtContinue(){
   }
 }
 function screenCbt(){
-  if(state.cbt.showReflection) return `${topbar('إعادة صياغة الأفكار', "go('evening_intro')")}${reflectionView()}`;
+  if(state.cbt.showReflection) return `${topbar('إعادة صياغة الأفكار', "go('home')")}${reflectionView()}`;
   const s = state.cbt.step;
   const ask = (text)=> `<div class="bubble" style="margin-bottom:16px;">${companionAvatar(30)}<div><div style="font-weight:700; font-size:12px; opacity:.8; margin-bottom:3px;">${COMPANION_NAME}</div><div>${text}</div></div></div>`;
   let body='';
@@ -1563,7 +1658,7 @@ function screenCbt(){
     ${improved?`<div class="bubble" style="margin-top:14px;"><span></span><span>لاحظ الفرق: من ${state.cbt.beliefBefore} إلى ${state.cbt.beliefOldAfter}. تقدّم حقيقي 👏</span></div>`:''}
     <button class="btn" style="margin-top:20px;" onclick="cbtStep4Next()">إنهاء والانتقال إلى الملخص</button>`;
   }
-  return `${topbar('إعادة صياغة الأفكار', "go('evening_intro')")}${cbtProgress()}${body}`;
+  return `${topbar('إعادة صياغة الأفكار', "go('home')")}${cbtProgress()}${body}`;
 }
 
 /* ---- Étapes : chaque "next" appelle l'IA pour reformuler avant de continuer ---- */
@@ -1676,7 +1771,8 @@ async function runAiReport(){
     const parsed = JSON.parse(raw.replace(/```json|```/g,'').trim());
     setState({aiLoading:false, aiReport:parsed});
     if(state.autoSpeak && parsed.summary) speakText(parsed.summary);
-    await patchPlan({mainEmotion: c.emotion});
+    await patchPlan({mainEmotion: c.emotion, cbtDone:true});
+    await refreshDayScore();
     if(!DEMO_MODE && supabase && state.cbt.id){
       await dbUpdateCbtSession(state.cbt.id, {
         ...cbtToDbFields(c),
@@ -1706,7 +1802,7 @@ function screenCbtReport(){
     ${reportSection('تقبّل الذات', r.acceptance_note, ic.heart)}
     ${reportSection('كلمة تشجيع', r.encouragement, ic.trophy)}
     ${giftCard()}
-    <button class="btn" style="margin-top:8px;" onclick="go('evening_adhkar')">متابعة إلى أذكار المساء</button>`;
+    <button class="btn" style="margin-top:8px;" onclick="go('home')">العودة إلى الرئيسية</button>`;
   }
   return `${topbar('ملخص الجلسة', null)}${body}`;
 }
@@ -1794,7 +1890,7 @@ async function actContinue(){
   }
 }
 function screenAct(){
-  if(state.act.showReflection) return `${topbar('كُنْ صَدِيقَكَ', "go('evening_intro')")}${actReflectionView()}`;
+  if(state.act.showReflection) return `${topbar('كُنْ صَدِيقَكَ', "go('home')")}${actReflectionView()}`;
   const s = state.act.step;
   const ask = (text)=> `<div class="bubble" style="margin-bottom:16px;">${companionAvatar(30)}<div><div style="font-weight:700; font-size:12px; opacity:.8; margin-bottom:3px;">${COMPANION_NAME}</div><div>${text}</div></div></div>`;
   let body='';
@@ -1814,7 +1910,7 @@ function screenAct(){
     <textarea class="field" rows="4" id="actFriendAdvice" placeholder="اكتب ما كنت لتقوله لصديقك..." oninput="state.act.friendAdvice=this.value">${state.act.friendAdvice}</textarea>
     <button class="btn" style="margin-top:16px;" onclick="actStep2Next()">التالي</button>`;
   }
-  return `${topbar('كُنْ صَدِيقَكَ', "go('evening_intro')")}${actProgress()}${body}`;
+  return `${topbar('كُنْ صَدِيقَكَ', "go('home')")}${actProgress()}${body}`;
 }
 function setAct(patch){ state.act = {...state.act, ...patch}; render(); }
 function actStep0Next(){
@@ -1864,6 +1960,7 @@ async function runActReport(){
     setState({actLoading:false});
     if(state.autoSpeak) speakText(parsed.self_talk);
     await patchPlan({ actDone:true, actSummary:{ worry:a.worry, emotion:a.emotion, anchorPhrase:parsed.anchor_phrase } });
+    await refreshDayScore();
   }catch(err){
     console.error(err);
     setState({actLoading:false, actError:'تعذّر الاتصال بالمساعد الذكي حاليًا. حاول لاحقًا.'});
@@ -1901,12 +1998,12 @@ function screenActReport(){
 }
 
 function screenEveningAdhkar(){
-  return `${topbar('أذكار المساء', null)}
+  return `${topbar('أذكار المساء', "go('home')")}
   <div class="card">
     <p style="font-weight:700; text-align:center; margin-bottom:16px; font-size:14px; color:var(--amber-light);">اختم يومك بسكينة، واقرأها بحضور قلب 🌙</p>
     ${EVENING_ADHKAR.map((a,i)=>`<p style="font-family:'Amiri'; font-size:16px; line-height:2.15; margin:0 0 ${i<EVENING_ADHKAR.length-1?'16px':'0'}; ${i<EVENING_ADHKAR.length-1?'padding-bottom:16px; border-bottom:1px solid rgba(255,255,255,.1);':''}">${a}</p>`).join('')}
   </div>
-  <button class="btn" style="margin-top:14px;" onclick="patchPlan({eveningAdhkarDone:true}); go('day_eval')">أنهيت الأذكار</button>`;
+  <button class="btn" style="margin-top:14px;" onclick="finishAdhkar('masa')">أنهيت الأذكار</button>`;
 }
 
 /* ---- Évaluation de fin de journée avec cases à cocher ---- */
@@ -1993,13 +2090,68 @@ function buildHistoryContext(){
   if(recent.length===0) return 'لا يوجد سجل أيام سابقة بعد (هذا أول يوم يُسجَّل).';
   return recent.map(h=>`${h.date}: نقطة ${h.score}/100${h.emotion? '، الشعور الأساسي: '+h.emotion : ''}`).join('\n');
 }
+/* ---- Note du jour calculée en direct à chaque exercice terminé (100 points) ---- */
+function computeExerciseScore(plan){
+  let sc = 0;
+  if(plan.morningDone) sc += 15;
+  if(plan.eveningAdhkarDone) sc += 15;
+  if(plan.planningDone){
+    sc += 10;
+    const t = plan.tasks || [];
+    if(t.length) sc += Math.round((t.filter(x=>x.done).length / t.length) * 20);
+  }
+  if(plan.cbtDone) sc += 20;
+  if(plan.actDone) sc += 20;
+  return Math.min(100, sc);
+}
+async function refreshDayScore(){
+  const score = computeExerciseScore(state.plan);
+  await patchPlan({score});
+  const history = state.scoreHistory.filter(h=>h.date!==todayStr());
+  history.push({date: todayStr(), score, note: state.plan.dailyNote || null, emotion: state.plan.mainEmotion || null});
+  state.scoreHistory = history;
+  if(DEMO_MODE || !supabase){ await setJson(`ansahni:scores:${state.email}`, history); }
+  if(score>=60 && !state.plan.pointsAwarded){
+    state.points = (state.points||0) + 5;
+    if(!DEMO_MODE && supabase && currentUserId){ await dbUpdateProfile(currentUserId, {points: state.points}); }
+    else { await setJson(`ansahni:points:${state.email}`, state.points); }
+    await patchPlan({pointsAwarded:true});
+  }
+  render();
+}
+async function requestDailyNote(){
+  if(state.noteLoading) return;
+  setState({noteLoading:true});
+  const score = computeExerciseScore(state.plan);
+  const note = await generateDailyNote(state.plan, score);
+  state.noteLoading = false;
+  await patchPlan({dailyNote:note});
+  const history = state.scoreHistory.map(h=> h.date===todayStr() ? {...h, note} : h);
+  state.scoreHistory = history;
+  if(DEMO_MODE || !supabase){ await setJson(`ansahni:scores:${state.email}`, history); }
+  if(state.autoSpeak) speakText(note);
+}
+function todayScoreCard(){
+  const p = state.plan;
+  if(!p.score) return '';
+  return `<div class="card">
+    <div style="display:flex; align-items:center; gap:14px;">
+      <div class="score-badge" style="--pct:${p.score};"><div class="score-badge-inner">${p.score}</div></div>
+      <div style="flex:1;">
+        <div style="font-weight:700; font-size:14.5px;">نقطتك اليوم</div>
+        <div class="muted" style="font-size:12.5px; margin-top:3px;">${p.pointsAwarded ? 'أحسنت! نلت +5 🏆 نقاط مكافأة اليوم' : 'ترتفع مع كل تمرين تنجزه — عند 60 تنال نقاط المكافأة'}</div>
+      </div>
+    </div>
+    ${p.dailyNote ? `<div style="margin-top:12px;">${companionSpeech(p.dailyNote, 34)}</div>` : ''}
+    <button class="btn secondary" style="margin-top:12px;" ${state.noteLoading?'disabled':''} onclick="requestDailyNote()">${state.noteLoading ? 'أنيس يكتب ملاحظته...' : (p.dailyNote ? '🔄 تحديث ملاحظة أنيس' : '💬 ملاحظة أنيس عن يومك')}</button>
+  </div>`;
+}
 async function generateDailyNote(plan, score){
-  const eveningExercise = state.aiReport
-    ? `تمرين إعادة صياغة الأفكار: مكتمل${plan.mainEmotion? ' (الشعور الأساسي اليوم: '+plan.mainEmotion+')':''}.`
-    : plan.actDone
-      ? `تمرين "كُنْ صَدِيقَكَ" (ACT): مكتمل${plan.actSummary? ' — توصّل إلى عبارة الترسيخ: "'+plan.actSummary.anchorPhrase+'"' : ''}.`
-      : 'لم يُنجز أي تمرين مسائي بعد.';
-  const summary = `أنجز المستخدم اليوم: أذكار الصباح: ${plan.morningDone?'نعم':'لا'}. المهام المنجزة: ${plan.tasks.filter(t=>t.done).length}/${plan.tasks.length}. نشاط الظهيرة: ${plan.lunchDone?'نعم':'لا'}. ${eveningExercise} أذكار المساء: ${plan.eveningAdhkarDone?'نعم':'لا'}. تمرين التنفس: مكتمل. تقييمه الذاتي ليومه: ${plan.dayRating||'غير محدد'}/5. النقطة الإجمالية: ${score}/100.
+  const yes = v => v ? 'نعم' : 'لا';
+  const tasksDone = plan.tasks.filter(t=>t.done).length;
+  const exercises = `أذكار الصباح: ${yes(plan.morningDone)}. أذكار المساء: ${yes(plan.eveningAdhkarDone)}. مخطط اليوم: ${yes(plan.planningDone)} (المهام المنجزة: ${tasksDone}/${plan.tasks.length}). تمرين إعادة صياغة الأفكار: ${plan.cbtDone ? 'مكتمل'+(plan.mainEmotion? ' (الشعور الأساسي: '+plan.mainEmotion+')':'') : 'لا'}. تمرين "كُنْ صَدِيقَكَ": ${plan.actDone ? 'مكتمل'+(plan.actSummary? ' — عبارة الترسيخ: "'+plan.actSummary.anchorPhrase+'"':'') : 'لا'}.`;
+  const summary = `تمارين المستخدم اليوم — ${exercises}
+النقطة الحالية: ${score}/100 (قد يُكمل تمارين أخرى لاحقًا اليوم).
 سجل الأيام السابقة (الأحدث أولًا):
 ${buildHistoryContext()}`;
   try{
@@ -2090,29 +2242,143 @@ const MONTHLY_CATEGORIES = [
   { key:'family', label:'العائلة', emoji:'❤️' },
   { key:'social', label:'علاقات أخرى', emoji:'🤝' },
 ];
-function monthKey(){ return new Date().toISOString().substring(0,7); }
-function monthlyPlanKey(email){ return `ansahni:monthlyplan:${email}:${monthKey()}`; }
-async function loadMonthlyPlan(){
+const MONTH_END_THRESHOLD = 24; // à partir de ce jour du mois, on planifie le mois suivant
+function ymKey(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function monthKey(){ return ymKey(new Date()); }
+function targetMonthKey(){
+  const d = new Date();
+  return d.getDate() >= MONTH_END_THRESHOLD ? ymKey(new Date(d.getFullYear(), d.getMonth()+1, 1)) : ymKey(d);
+}
+function yearOfKey(key){ return parseInt(key.slice(0,4), 10); }
+function monthLabel(key){ const parts = key.split('-').map(Number); return new Date(parts[0], parts[1]-1, 1).toLocaleDateString('ar-EG',{month:'long', year:'numeric'}); }
+function monthlyPlanKey(email, key){ return `ansahni:monthlyplan:${email}:${key || monthKey()}`; }
+async function loadMonthlyPlan(key){
+  key = key || state.monthlyKey || targetMonthKey();
+  state.monthlyKey = key;
   if(!DEMO_MODE && supabase && currentUserId){
-    const row = await dbLoadOrCreateMonthlyPlan(currentUserId, monthKey());
+    const row = await dbLoadOrCreateMonthlyPlan(currentUserId, key);
     state.monthlyPlan = row ? mapDbMonthlyPlanToState(row) : { goals: [], reviewComment:'', aiReview:null };
     return;
   }
-  const saved = await getJson(monthlyPlanKey(state.email), null);
+  const saved = await getJson(monthlyPlanKey(state.email, key), null);
   state.monthlyPlan = saved || { goals: [], reviewComment:'', aiReview:null };
 }
 async function saveMonthlyPlan(patch){
   state.monthlyPlan = {...state.monthlyPlan, ...patch};
+  state.monthlyError = '';
   render();
   if(!DEMO_MODE && supabase && state.monthlyPlan.id){
     await dbUpdateMonthlyPlan(state.monthlyPlan.id, monthlyPlanToDbFields(state.monthlyPlan));
     return;
   }
-  await setJson(monthlyPlanKey(state.email), state.monthlyPlan);
+  await setJson(monthlyPlanKey(state.email, state.monthlyKey), state.monthlyPlan);
 }
-async function openMonthlyPlan(){
-  await loadMonthlyPlan();
+async function openMonthlyPlan(key){
+  key = (typeof key === 'string' && key) ? key : targetMonthKey();
+  const y = yearOfKey(key);
+  await loadYearlyPlan(y);
+  // fin décembre : si l'année suivante n'a pas encore d'objectifs, on s'appuie sur ceux de l'année en cours
+  if(!plannedGoals(state.yearlyPlan) && y !== currentYear()) await loadYearlyPlan(currentYear());
+  await loadMonthlyPlan(key);
   go('monthly_plan');
+}
+/* ---- Planning annuel ---- */
+function currentYear(){ return new Date().getFullYear(); }
+function plannedGoals(plan){ return !!(plan && (plan.goals||[]).some(g=>g.text)); }
+function yearlyPlanKey(email, year){ return `ansahni:yearlyplan:${email}:${year}`; }
+async function loadYearlyPlan(year){
+  state.yearlyYear = year;
+  if(!DEMO_MODE && supabase && currentUserId){
+    const row = await dbLoadOrCreateYearlyPlan(currentUserId, year);
+    state.yearlyPlan = row ? { id: row.id, goals: row.goals || [] } : { goals: [] };
+    return;
+  }
+  state.yearlyPlan = (await getJson(yearlyPlanKey(state.email, year), null)) || { goals: [] };
+}
+async function saveYearlyPlan(patch){
+  state.yearlyPlan = {...state.yearlyPlan, ...patch};
+  state.yearlyError = '';
+  render();
+  if(!DEMO_MODE && supabase && state.yearlyPlan.id){
+    await dbUpdateYearlyPlan(state.yearlyPlan.id, { goals: state.yearlyPlan.goals });
+    return;
+  }
+  await setJson(yearlyPlanKey(state.email, state.yearlyYear || currentYear()), state.yearlyPlan);
+}
+async function loadPlanningData(){
+  try{
+    await loadYearlyPlan(currentYear());
+    await loadMonthlyPlan(targetMonthKey());
+  }catch(e){ console.error('loadPlanningData error:', e); }
+}
+async function openYearlyPlan(year){
+  await loadYearlyPlan(typeof year === 'number' ? year : currentYear());
+  go('yearly_plan');
+}
+let yearlyGoalCounter = 0;
+function addYearlyGoal(catKey){
+  const input = document.getElementById('newygoal-'+catKey);
+  const text = input.value.trim();
+  if(!text) return;
+  const id = 'y-' + catKey + '-' + Date.now() + '-' + (yearlyGoalCounter++);
+  saveYearlyPlan({ goals: [...state.yearlyPlan.goals, { id, category:catKey, text }] });
+}
+function deleteYearlyGoal(id){ saveYearlyPlan({ goals: state.yearlyPlan.goals.filter(g=>g.id!==id) }); }
+function renameYearlyGoalSilent(id, value){ const g = state.yearlyPlan.goals.find(x=>x.id===id); if(g) g.text = value; }
+function renameYearlyGoal(id, value){
+  const val = value.trim();
+  if(!val){ deleteYearlyGoal(id); return; }
+  saveYearlyPlan({ goals: state.yearlyPlan.goals.map(g=> g.id===id ? {...g, text:val} : g) });
+}
+function finishYearlyPlan(){
+  if(!plannedGoals(state.yearlyPlan)){ setState({yearlyError:'أضف هدفًا واحدًا على الأقل للمتابعة 🌱'}); return; }
+  setState({yearlyError:''});
+  if(state.setupFlow){ openMonthlyPlan(targetMonthKey()); } else { go('home'); }
+}
+const SMART_EXAMPLES = {
+  health:'مثال: المشي 30 دقيقة، 4 أيام في الأسبوع',
+  work:'مثال: إنهاء دورة تدريبية في مجالي قبل نهاية السنة',
+  religious:'مثال: ختم القرآن مرة خلال السنة بورد يومي ثابت',
+  family:'مثال: زيارة الوالدين مرة كل أسبوعين',
+  social:'مثال: لقاء صديق مقرّب مرة كل شهر'
+};
+function screenYearlyPlan(){
+  const yp = state.yearlyPlan;
+  const year = state.yearlyYear || currentYear();
+  const setup = state.setupFlow;
+  return `
+  ${topbar('أهداف سنة '+year, setup ? null : "go('home')")}
+  ${companionSpeech(setup
+    ? 'أهلًا بك! قبل أن نبدأ، لنرسم معًا أهداف سنتك. هذه الخطوة ستساعدك على بلوغ ما تتمناه والتطور في كل جوانب حياتك. هيّا، لا تتردد... أنت قادر! 💪'
+    : 'هذه أهداف سنتك، يمكنك إضافتها وتعديلها متى شئت. كل خطوة صغيرة تقرّبك مما تتمناه 🌱', 44)}
+  <div class="card" style="margin-top:14px; background:linear-gradient(160deg,#FFF6E6,#F3EFE4); border:1px solid #F0DBA6; color:var(--ink);">
+    <div style="font-weight:800; font-size:14px; margin-bottom:8px; color:var(--ink);">🎯 كيف تختار هدفًا ذكيًا؟</div>
+    <p style="font-size:12.8px; line-height:1.9; color:var(--ink-soft); margin:0 0 8px;">لا هدفًا صعبًا جدًا فيُحبطك، ولا سهلًا جدًا فيُملّك. اجعله:</p>
+    <div style="font-size:12.8px; line-height:2; color:var(--ink);">
+      <b>محددًا</b> — ماذا تريد بالضبط؟<br>
+      <b>قابلًا للقياس</b> — كيف ستعرف أنك أنجزته؟<br>
+      <b>قابلًا للتحقيق</b> — يتحدّاك دون أن يُرهقك<br>
+      <b>واقعيًا</b> — يناسب وقتك وظروفك<br>
+      <b>محدّدًا بزمن</b> — متى ستنجزه؟
+    </div>
+    <div style="font-size:12.5px; margin-top:10px; line-height:1.9; color:var(--ink-soft);">❌ "أن أصبح رياضيًا"<br>✅ "المشي 30 دقيقة، 4 أيام في الأسبوع، طوال السنة"</div>
+  </div>
+  ${MONTHLY_CATEGORIES.map(c=>{
+    const goals = yp.goals.filter(g=>g.category===c.key);
+    return `<div class="card">
+      <label style="font-weight:700; font-size:13.5px; display:block; margin-bottom:10px;">${c.emoji} ${c.label}</label>
+      ${goals.map(g=>`<div class="row" style="margin-bottom:8px;">
+        <input class="field" style="flex:1;" value="${esc(g.text)}" oninput="renameYearlyGoalSilent('${g.id}', this.value)" onchange="renameYearlyGoal('${g.id}', this.value)" />
+        <button class="icon-btn" style="width:40px; height:40px; flex-shrink:0;" title="حذف" onclick="deleteYearlyGoal('${g.id}')">✕</button>
+      </div>`).join('')}
+      <div class="row">
+        <input class="field" id="newygoal-${c.key}" placeholder="${esc(SMART_EXAMPLES[c.key])}" style="flex:1;" onkeydown="if(event.key==='Enter')addYearlyGoal('${c.key}')" />
+        <button class="btn" style="width:44px; padding:0; flex-shrink:0;" onclick="addYearlyGoal('${c.key}')">+</button>
+      </div>
+    </div>`;
+  }).join('')}
+  ${state.yearlyError ? `<div class="error-text" style="text-align:center; margin-bottom:8px;">${state.yearlyError}</div>` : ''}
+  <button class="btn" style="margin-top:6px;" onclick="finishYearlyPlan()">${setup ? 'حفظ والانتقال إلى خطة الشهر' : 'حفظ والعودة'}</button>`;
 }
 let monthlyGoalCounter = 0;
 function addMonthlyGoal(catKey){
@@ -2173,13 +2439,13 @@ function planKey(email){ return `ansahni:plan:${email}:${todayStr()}`; }
 async function loadTodayPlan(email){
   if(!DEMO_MODE && supabase && currentUserId){
     const row = await dbLoadOrCreatePlan(currentUserId, todayStr());
-    state.plan = row ? mapDbPlanToState(row) : { morningDone:false, tasks:[], lunchDone:false, lunchType:null, eveningAdhkarDone:false, breathingDone:false, dayRating:0, dayNotes:'', score:null, dailyNote:null, pointsAwarded:false, mainEmotion:null, breathingSkipped:false, dailyTip:null, actDone:false, actSummary:null };
+    state.plan = row ? mapDbPlanToState(row) : newEmptyPlan();
     state.scoreHistory = await dbLoadScoreHistory(currentUserId);
     state.loadedPlanDate = todayStr();
     return;
   }
   const saved = await getJson(planKey(email), null);
-  state.plan = saved || { morningDone:false, tasks:[], lunchDone:false, lunchType:null, eveningAdhkarDone:false, breathingDone:false, dayRating:0, dayNotes:'', score:null, dailyNote:null, pointsAwarded:false, mainEmotion:null, breathingSkipped:false, dailyTip:null, actDone:false, actSummary:null };
+  state.plan = saved || newEmptyPlan();
   state.scoreHistory = await getJson(`ansahni:scores:${email}`, []);
   state.points = await getJson(`ansahni:points:${email}`, 0);
   state.autoSpeak = await getJson(`ansahni:autospeak:${email}`, true);
@@ -2200,7 +2466,7 @@ function addTask(inputId){
   const input = document.getElementById(inputId || 'taskInput');
   const val = input.value.trim(); if(!val) return;
   state.plan.tasks.push({title:val, done:false});
-  patchPlan({tasks: state.plan.tasks});
+  patchPlan({tasks: state.plan.tasks}).then(()=>{ if(state.plan.planningDone) refreshDayScore(); });
 }
 function toggleTask(i){ state.plan.tasks[i].done = !state.plan.tasks[i].done; patchPlan({tasks: state.plan.tasks}); }
 
@@ -2215,6 +2481,13 @@ async function startEveningFlow(){
 }
 
 /* ---- Entrée sans mot de passe : juste un email (compte créé automatiquement si absent) ---- */
+async function enterApp(onboarded){
+  stopSpeech();
+  await loadPlanningData();
+  const needsYearly = !plannedGoals(state.yearlyPlan);
+  if(!onboarded){ setState({screen:'onboarding', onboardingIndex:0, authError:'', previewRealAuth:false}); return; }
+  setState({ screen: needsYearly ? 'yearly_plan' : 'home', setupFlow: needsYearly, onboardingIndex:0, authError:'', previewRealAuth:false });
+}
 async function doEnterDemo(){
   const name = document.getElementById('fullname').value.trim();
   const email = document.getElementById('email').value.trim();
@@ -2227,7 +2500,7 @@ async function doEnterDemo(){
   await setJson('ansahni:session', {email});
   await loadTodayPlan(email);
   const onboarded = await getJson(`ansahni:onboarded:${email}`, false);
-  stopSpeech(); setState({screen: onboarded ? 'home' : 'onboarding', onboardingIndex:0, authError:''});
+  await enterApp(onboarded);
 }
 async function previewAuthEnter(email, name){
   const accounts = await getJson('ansahni:accounts', {});
@@ -2238,7 +2511,7 @@ async function previewAuthEnter(email, name){
   await setJson('ansahni:session', {email});
   await loadTodayPlan(email);
   const onboarded = await getJson(`ansahni:onboarded:${email}`, false);
-  stopSpeech(); setState({screen: onboarded ? 'home' : 'onboarding', onboardingIndex:0, authError:'', previewRealAuth:false});
+  await enterApp(onboarded);
 }
 async function doSignup(){
   const method = state.authMethod || 'phone';
@@ -2274,7 +2547,7 @@ async function afterAuthSuccess(user){
   await loadTodayPlan(state.email);
   startReminderLoop();
   const onboarded = profile ? profile.onboarded : false;
-  stopSpeech(); setState({screen: onboarded ? 'home' : 'onboarding', onboardingIndex:0, authError:''});
+  await enterApp(onboarded);
 }
 async function doLogout(){
   if(reminderInterval){ clearInterval(reminderInterval); reminderInterval = null; }
@@ -2285,7 +2558,8 @@ async function doLogout(){
     currentUserId = null;
   }
   state.email=''; state.userName='';
-  state.plan = { morningDone:false, tasks:[], lunchDone:false, lunchType:null, eveningAdhkarDone:false, breathingDone:false, dayRating:0, dayNotes:'', score:null, dailyNote:null, pointsAwarded:false, mainEmotion:null, breathingSkipped:false, dailyTip:null, actDone:false, actSummary:null };
+  state.plan = newEmptyPlan();
+  state.yearlyPlan = { goals:[] }; state.yearlyYear = null; state.monthlyPlan = { goals:[], reviewComment:'', aiReview:null }; state.monthlyKey = null; state.setupFlow = false;
   stopSpeech(); setState({screen:'login'});
 }
 
@@ -2318,6 +2592,7 @@ function render(){
     case 'day_eval': html = screenDayEval(); break;
     case 'breathing': html = screenBreathing(); break;
     case 'monthly_plan': html = screenMonthlyPlan(); break;
+    case 'yearly_plan': html = screenYearlyPlan(); break;
     case 'monthly_review': html = screenMonthlyReview(); break;
     case 'library': html = screenLibrary(); break;
     case 'tip_detail': html = screenTipDetail(); break;
@@ -2346,7 +2621,10 @@ function render(){
         state.email = session.email;
         state.userName = (acc && acc.fullName) || session.email.split('@')[0];
         await loadTodayPlan(session.email);
-        state.screen = 'home';
+        await loadPlanningData();
+        const needsYearly = !plannedGoals(state.yearlyPlan);
+        state.setupFlow = needsYearly;
+        state.screen = needsYearly ? 'yearly_plan' : 'home';
       }
     }
   }catch(e){ console.error('Erreur d\'initialisation:', e); }
