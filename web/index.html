@@ -832,71 +832,120 @@ async function finishPlanning(){
   }
   go('home');
 }
-function exerciseCard(e){
-  const locked = e.done || e.soon;
-  const sub = e.done ? e.doneText : e.sub;
-  return `<div class="moment-card card" style="${locked?'opacity:.55; cursor:default;':''}" ${locked?'':`onclick="${e.action}"`}>
-    <div class="moment-icon" style="background:${e.bg}; color:${e.color};">${e.icon}</div>
-    <div><div class="moment-title">${e.title}</div><div class="moment-sub">${sub}</div></div>
-    <div class="check" style="color:${e.done?'var(--sage)':'#CFC8B4'};">${e.done?ic.check:(e.soon?'':ic.arrow)}</div>
-  </div>`;
-}
-function exercisesMenu(){
+/* ============================================================
+   الصفحة الرئيسية — نموذج "بُستان": نبتة تنمو + بلاطات التمارين
+   ============================================================ */
+function exerciseDefs(){
   const p = state.plan;
   const sabah = adhkarKind()==='sabah';
-  return `
-  <div style="font-weight:800; font-size:14.5px; margin:22px 0 4px;">تمارين اليوم</div>
-  <p class="muted" style="font-size:12px; margin:0 0 10px;">كل تمرين متاح مرة واحدة في اليوم — اختر ما يناسبك الآن</p>
-  ${exerciseCard({ icon:'📝', bg:'var(--amber-light)', color:'var(--amber)', title:'مخطط اليوم', sub:'حدّد مهامك لهذا اليوم', done:p.planningDone, doneText:'تم اليوم، موعدنا غدًا 🌿', action:"go('morning_planning')" })}
-  ${exerciseCard({ icon: sabah?ic.sun:ic.moon, bg: sabah?'var(--amber-light)':'var(--dusk-light)', color: sabah?'var(--amber)':'var(--dusk)',
+  return [
+    { key:'planning', emoji:'📝', tile:'#F7E2AE', ink:'#5E4C1B', title:'مخطط اليوم', sub:'حدّد مهامك لهذا اليوم',
+      done:p.planningDone, doneText:'تم اليوم، موعدنا غدًا', action:"go('morning_planning')" },
+    { key:'adhkar', emoji: sabah?'☀️':'🌙', tile: sabah?'#FBD9C7':'#DCE3F5', ink: sabah?'#6B3A22':'#3A4570',
       title: sabah?'الأذكار — الصباح':'الأذكار — المساء', sub: sabah?'ابدأ يومك بذكر الله':'اختم يومك بذكر الله',
       done: sabah?p.morningDone:p.eveningAdhkarDone,
-      doneText: sabah?'تمّت أذكار الصباح 🌿 وأذكار المساء بانتظارك بعد الظهر':'تمّت أذكار المساء، موعدنا غدًا 🌙', action:'openAdhkar()' })}
-  ${exerciseCard({ icon:'🧠', bg:'var(--sage-light)', color:'var(--sage)', title:'إعادة صياغة الأفكار', sub:'5 خطوات — إن شغلتك فكرة مزعجة', done:p.cbtDone, doneText:'تم اليوم، موعدنا غدًا 🌿', action:'startEveningFlow()' })}
-  ${exerciseCard({ icon:'🤲', bg:'#FDEDE9', color:'var(--danger)', title:'كُنْ صَدِيقَكَ', sub:'دقيقتان لتتقبّل نفسك بلطف', done:p.actDone, doneText:'تم اليوم، موعدنا غدًا 🌿', action:"startActFlow('home')" })}
-  ${exerciseCard({ icon:'🌱', bg:'var(--sage-light)', color:'var(--sage)', title:'جلد الذات', sub:'أخطأتُ؟ سأتعلّم بدل أن ألوم نفسي', done:p.selfBlameDone, doneText:'تم اليوم، موعدنا غدًا 🌿', action:'startSelfBlameFlow()' })}`;
+      doneText: sabah?'تمّت، وأذكار المساء بعد الظهر':'تمّت، موعدنا غدًا', action:'openAdhkar()' },
+    { key:'cbt', emoji:'🧠', tile:'#D8EBDD', ink:'#2B5A45', title:'إعادة صياغة الأفكار', sub:'5 خطوات — إن شغلتك فكرة مزعجة',
+      done:p.cbtDone, doneText:'تم اليوم، موعدنا غدًا', action:'startEveningFlow()' },
+    { key:'friend', emoji:'🤲', tile:'#E5DDF3', ink:'#44386F', title:'كُنْ صَدِيقَكَ', sub:'دقيقتان لتتقبّل نفسك بلطف',
+      done:p.actDone, doneText:'تم اليوم، موعدنا غدًا', action:"startActFlow('home')" },
+    { key:'selfblame', emoji:'🌱', tile:'#D5E8F1', ink:'#1F4A63', title:'جلد الذات', sub:'أخطأتُ؟ سأتعلّم بدل أن ألوم نفسي',
+      done:p.selfBlameDone, doneText:'تم اليوم، موعدنا غدًا', action:'startSelfBlameFlow()' }
+  ];
 }
-function heroCard(){
-  const p = state.plan;
+function nextExercise(defs){
   const sabah = adhkarKind()==='sabah';
-  const adhkar = { done: sabah?p.morningDone:p.eveningAdhkarDone, emoji: sabah?'☀️':'🌙', label: sabah?'الصباح':'المساء',
-    title: sabah?'ابدأ يومك بأذكار الصباح':'اختم يومك بأذكار المساء',
-    text: sabah?'دقائق من الذكر تمنح يومك سكينة وبركة.':'دقائق من الذكر قبل أن ينتهي يومك.',
-    action:'openAdhkar()', cta:'ابدأ الأذكار',
-    bg: sabah?'linear-gradient(135deg,#FDF3E0,#F8E7C4)':'linear-gradient(135deg,#E7E4F2,#F3EFE4)', color: sabah?'var(--amber)':'var(--dusk)' };
-  const planning = { done:p.planningDone, emoji:'📝', label:'مخطط اليوم', title:'خطّط ليومك',
-    text:'اكتب مهامك لهذا اليوم، فالوضوح يمنحك هدوءًا.', action:"go('morning_planning')", cta:'ابدأ المخطط',
-    bg:'linear-gradient(135deg,#FDF3E0,#F8E7C4)', color:'var(--amber)' };
-  const cbt = { done:p.cbtDone, emoji:'🧠', label:'أفكارك', title:'هل تشغلك فكرة الآن؟',
-    text:'أعد صياغتها بلطف في أقل من دقيقتين.', action:'startEveningFlow()', cta:'ابدأ التمرين',
-    bg:'linear-gradient(135deg,#EAF4EE,#DCEEE4)', color:'var(--sage)' };
-  const friend = { done:p.actDone, emoji:'🤲', label:'كُنْ صَدِيقَكَ', title:'كن صديقًا لنفسك',
-    text:'تمرين قصير لتتقبّل نفسك كما تتقبّل أعزّ أصدقائك.', action:"startActFlow('home')", cta:'ابدأ التمرين',
-    bg:'linear-gradient(135deg,#FDEDE9,#F3EFE4)', color:'var(--danger)' };
-  const selfblame = { done:p.selfBlameDone, emoji:'🌱', label:'جلد الذات', title:'أخطأتَ؟ تعلّم بدل أن تلوم نفسك',
-    text:'تمرين قصير يحوّل الخطأ إلى درس.', action:'startSelfBlameFlow()', cta:'ابدأ التمرين',
-    bg:'linear-gradient(135deg,#EAF4EE,#DCEEE4)', color:'var(--sage)' };
-  const order = sabah ? [adhkar, planning, cbt, friend, selfblame] : [adhkar, cbt, friend, selfblame, planning];
-  const next = order.find(x=>!x.done);
-  if(!next){
-    return `<div class="card" style="background:linear-gradient(135deg,#EAF4EE,#DCEEE4); border:none; padding:22px; text-align:center;">
-      <div style="font-size:34px;">🎉</div>
-      <div style="font-weight:800; font-size:16.5px; margin-top:6px;">أحسنت! أكملت تمارين اليوم</div>
-      <p style="font-size:13.5px; margin:10px 0 0; color:var(--ink-soft);">استمتع بوقتك، وموعدنا غدًا بإذن الله 🌿</p>
+  const order = sabah ? ['adhkar','planning','cbt','friend','selfblame'] : ['adhkar','cbt','friend','selfblame','planning'];
+  return order.map(k=>defs.find(d=>d.key===k)).find(d=>!d.done) || null;
+}
+const ARROW_SVG = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>`;
+const CHECK_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg>`;
+function exerciseTile(e, wide){
+  const done = !!e.done;
+  const bg = done ? '#E9EFE4' : e.tile, ink = done ? '#2B5A45' : e.ink;
+  const click = done ? '' : `onclick="${e.action}"`;
+  const base = `class="moment-card" data-done="${done?1:0}" ${click} style="background:${bg}; color:var(--ink); border-radius:24px; cursor:${done?'default':'pointer'}; box-sizing:border-box; `;
+  const badge = done
+    ? `<div style="width:40px; height:40px; border-radius:50%; background:#2F7A55; display:flex; align-items:center; justify-content:center; flex-shrink:0;">${CHECK_SVG}</div>`
+    : `<div style="width:${wide?52:40}px; height:${wide?52:40}px; border-radius:50%; background:#fff; display:flex; align-items:center; justify-content:center; font-size:${wide?26:21}px; flex-shrink:0;">${e.emoji}</div>`;
+  const sub = done ? e.doneText : e.sub;
+  if(wide){
+    return `<div ${base} grid-column:span 2; padding:16px 18px; display:flex; align-items:center; gap:14px;">
+      ${badge}
+      <div style="flex:1; min-width:0;">
+        <div style="font-size:12px; font-weight:700; color:${ink}; opacity:.85;">اقتراح الآن</div>
+        <div style="font-size:17px; font-weight:800; line-height:1.4;">${e.title}</div>
+        <div style="font-size:13px; color:${ink}; margin-top:1px;">${sub}</div>
+      </div>
+      <div style="width:44px; height:44px; border-radius:50%; background:var(--ink); display:flex; align-items:center; justify-content:center; flex-shrink:0;" aria-hidden="true">${ARROW_SVG}</div>
     </div>`;
   }
-  return `
-  <div class="card" style="background:${next.bg}; border:none; padding:22px;">
-    <div style="display:flex; align-items:center; gap:14px;">
-      <div style="font-size:34px;">${next.emoji}</div>
-      <div style="flex:1;">
-        <div class="eyebrow" style="color:${next.color};">${next.label}</div>
-        <div style="font-weight:800; font-size:16.5px;">${next.title}</div>
-      </div>
-    </div>
-    <p style="font-size:13.5px; margin:12px 0 14px; color:var(--ink-soft);">${next.text}</p>
-    <button class="btn" onclick="${next.action}">${next.cta}</button>
+  return `<div ${base} min-height:120px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+    <div style="display:flex; align-items:center; justify-content:space-between;">${badge}${done?`<span style="font-size:12px; font-weight:700; color:#2F6B45;">تمّ</span>`:''}</div>
+    <div><div style="font-size:15.5px; font-weight:800; line-height:1.4;">${e.title}</div><div style="font-size:12px; color:${ink}; margin-top:2px; line-height:1.5;">${sub}</div></div>
   </div>`;
+}
+/* مرحلة نمو النبتة حسب عدد تمارين اليوم المنجزة (0 إلى 5) */
+function plantSvg(n){
+  const leafL = (y,s)=>`<path transform="translate(55 ${y}) scale(${s})" d="M0 0C-15 0-25-8-27-20c14-2 26 4 27 20z" fill="#4FA371"/>`;
+  const leafR = (y,s)=>`<path transform="translate(55 ${y}) scale(${s})" d="M0 0C13 0 23-8 25-20c-14-2-25 4-25 20z" fill="#3E9162"/>`;
+  const top = (y)=>`<path transform="translate(55 ${y})" d="M0 0c-8-4-10-12-8-20 9 2 13 10 8 20z" fill="#6FBF8B"/>`;
+  const stemTop = [78,64,56,44,36,36][n];
+  let g = '';
+  if(n===0) g += `<ellipse cx="55" cy="78" rx="12" ry="4" fill="#8A6A48"/><ellipse cx="55" cy="75" rx="4" ry="3" fill="#B08A5E"/>`;
+  else g += `<path d="M55 78V${stemTop}" stroke="#2F7A55" stroke-width="5" stroke-linecap="round"/>`;
+  if(n===1) g += leafR(66,.6);
+  if(n===2) g += leafL(70,.7)+leafR(62,.7);
+  if(n===3) g += leafL(62,1)+leafR(52,1)+top(44);
+  if(n>=4) g += leafL(70,1)+leafR(62,1)+leafL(52,1)+leafR(44,1)+(n===4?top(36):'');
+  if(n===5){
+    const petals=[0,72,144,216,288].map(a=>{ const r=a*Math.PI/180; return `<circle cx="${(55+9*Math.sin(r)).toFixed(1)}" cy="${(26-9*Math.cos(r)).toFixed(1)}" r="6.5" fill="#F2A6B8"/>`; }).join('');
+    g += petals+`<circle cx="55" cy="26" r="5.5" fill="#F7D56A"/>`;
+  }
+  return `<svg width="110" height="120" viewBox="0 0 110 120" role="img" aria-label="نبتتك" style="flex:none;">
+    <ellipse cx="55" cy="112" rx="34" ry="5" fill="#B9D3B6"/>
+    <path d="M30 84h50l-6 26a4 4 0 0 1-4 3H40a4 4 0 0 1-4-3z" fill="#D98B5F"/>
+    <rect x="27" y="78" width="56" height="10" rx="5" fill="#C8774A"/>
+    ${g}
+  </svg>`;
+}
+const PLANT_STAGES = ['بذرة تنتظر','برعم صغير','نبتة تنمو','نبتة فتيّة','نبتة قوية','نبتة مُزهرة'];
+function plantCard(){
+  const defs = exerciseDefs();
+  const n = defs.filter(d=>d.done).length;
+  const segs = defs.map((_,i)=>`<div style="height:8px; border-radius:4px; background:${i<n?'#2F7A55':'#fff'};"></div>`).join('');
+  return `<div style="background:#DCEBDA; border-radius:28px; padding:16px 18px; display:flex; align-items:center; gap:14px; margin-bottom:12px;">
+    ${plantSvg(n)}
+    <div style="flex:1; min-width:0;">
+      <div style="font-size:13px; font-weight:700; color:#2F6B45;">بُستانك · ${PLANT_STAGES[n]}</div>
+      <div style="margin-top:4px; font-size:17px; font-weight:800; line-height:1.5;">تنمو نبتتك مع كل خطوة صغيرة</div>
+      <div style="margin-top:10px; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px;" role="img" aria-label="${n} من 5 تمارين">${segs}</div>
+      <div style="margin-top:6px; font-size:12px; color:#456050;">${n===0?'لم تبدأ بعد، ابدأ بخطوة صغيرة':n===5?'أكملت كل تمارين اليوم':n+' من 5 تمارين'}</div>
+    </div>
+  </div>`;
+}
+/* الاقتراح الحالي (بلاطة عريضة) أو رسالة الإنجاز */
+function heroCard(){
+  const defs = exerciseDefs();
+  const next = nextExercise(defs);
+  if(!next){
+    return `<div style="grid-column:span 2; background:#E9EFE4; border-radius:24px; padding:20px; text-align:center;">
+      <div style="font-size:30px;">🎉</div>
+      <div style="font-weight:800; font-size:16.5px; margin-top:6px;">أحسنت! أكملت تمارين اليوم</div>
+      <p style="font-size:13.5px; margin:8px 0 0; color:var(--ink-soft);">استمتع بوقتك، وموعدنا غدًا بإذن الله 🌿</p>
+    </div>`;
+  }
+  return exerciseTile(next, true);
+}
+function exercisesMenu(){
+  const defs = exerciseDefs();
+  const next = nextExercise(defs);
+  return defs.filter(d=>d!==next).map(d=>exerciseTile(d,false)).join('');
+}
+function exercisesBento(){
+  return `<div style="font-weight:800; font-size:14.5px; margin:18px 0 4px;">تمارين اليوم</div>
+  <p class="muted" style="font-size:12px; margin:0 0 10px;">كل تمرين متاح مرة واحدة في اليوم — اختر ما يناسبك الآن</p>
+  <div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:14px;">${heroCard()}${exercisesMenu()}</div>`;
 }
 
 /* ---------- COURBE D'ÉVOLUTION DES NOTES ---------- */
@@ -1246,25 +1295,19 @@ function screenHome(){
   const planningNext = tKey !== monthKey();
   return `
   <div class="topbar">
-    <span></span>
-    <div>
+    <div style="text-align:right;">
       <div class="eyebrow">${arDateLong(new Date())}</div>
       <h2 style="font-size:19px;">مرحبًا${state.userName? ' يا '+state.userName:''} 👋</h2>
     </div>
-    <span style="width:36px;"></span>
+    ${streak>0 ? `<div style="display:flex; align-items:center; gap:6px; background:#fff; border-radius:22px; height:40px; padding:0 14px; font-size:13.5px; font-weight:700; box-shadow:0 2px 6px rgba(31,45,40,.06);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C96A2B" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/></svg>${streak} ${streak===1?'يوم':'أيام'}</div>` : '<span></span>'}
   </div>
-  ${streak>0 ? `<div class="card" style="display:flex; align-items:center; gap:12px;">
-    <div style="font-size:26px;">🔥</div>
-    <div><div style="font-weight:800; font-size:16.5px;">${streak} ${streak===1?'يوم متتالٍ':'أيام متتالية'}</div><div class="muted" style="font-size:12px; margin-top:2px;">حافظ على استمراريتك، يومًا بعد يوم</div></div>
-  </div>` : ''}
-  ${heroCard()}
-  ${exercisesMenu()}
-  <div style="height:8px;"></div>
+  ${plantCard()}
+  ${exercisesBento()}
+  ${dailyTipCard()}
   ${tasksReminderCard()}
   ${todayScoreCard()}
   ${rewardsCard()}
   ${scoreChart()}
-  ${dailyTipCard()}
   <div style="font-weight:800; font-size:14.5px; margin:22px 0 10px;">🎯 أهدافك</div>
   <div class="moment-card card" onclick="openYearlyPlan()">
     <div class="moment-icon" style="background:var(--amber-light); color:var(--amber);">🎯</div>
@@ -2104,23 +2147,29 @@ function screenSelfBlame(){
   } else if(s===3){
     body = `${ask('ماذا تعلّمت من هذا الموقف في النهاية؟ ما الدرس الذي تأخذه معك؟')}${area('sbLesson','lesson','الدرس الذي تعلمته...')}`;
   } else {
-    body = `${ask('والآن، تحدّث إلى نفسك كما تتحدث إلى صديق مقرّب. تخيّل أنه جاءك وقال لك:')}
+    body = `${ask('هذه المرحلة مبنية على فكرة بسيطة: كثيرون منّا ألطف مع أصدقائهم منهم مع أنفسهم. حين نتخيّل الموقف يحدث لشخص نحبه، يهدأ الصوت القاسي ويظهر صوت أعدل وأرحم. لا أريد منك صياغة جاهزة، فقط قل ما يخرج من قلبك. ثم أحوّل كلامك إلى رسالة تقولها لنفسك.')}
+    <p class="muted" style="font-size:13px; margin:0 0 8px;">تخيّل أن صديقًا مقرّبًا جاءك وقال لك:</p>
     ${sb.friendLoading
       ? `<div style="text-align:center; padding:22px 0;"><div class="spinner"></div><p class="muted" style="margin-top:10px; font-size:13px;">لحظة...</p></div>`
       : `<div class="card" style="background:linear-gradient(160deg,#FFF6E6,#F3EFE4); border:1px solid #F0DBA6; color:var(--ink);"><p style="font-family:'Amiri'; font-size:17px; line-height:1.9; margin:0;">«${esc(sb.friendStatement)}»</p></div>
-         <p class="muted" style="font-size:13px; margin:14px 0 8px;">ماذا ستقول له؟</p>
-         ${area('sbFriendAdvice','friendAdvice','اكتب ما ستقوله لصديقك...')}`}`;
+         <p class="muted" style="font-size:13px; margin:14px 0 8px;">ماذا ستقول له؟ تكلّم بصدق ودفء، كما تفعل مع من تحب.</p>
+         ${area('sbFriendAdvice','friendAdvice','اكتب ما ستقوله لصديقك...', 5)}`}`;
   }
   const lastStep = s===4;
   return `${topbar('جلد الذات', "go('home')")}${sbProgress()}${body}
   <button class="btn" style="margin-top:16px;" ${sb.friendLoading?'disabled':''} onclick="sbNext()">${lastStep ? 'إنهاء التمرين' : 'التالي'}</button>`;
 }
-const SB_REPORT_SYSTEM_PROMPT = `أنت ${COMPANION_NAME}، مرافق داعم ضمن تطبيق "انصحني". ارتكب المستخدم خطأً ويميل إلى جلد ذاته، وقد مرّ بتمرين: وصف ما حدث، كتب ما يقوله لنفسه، أعاد صياغته فاصلًا الخطأ عن ذاته، استخرج درسًا، ثم كتب ما كان سيقوله لصديق مقرّب جاءه بنفس الموقف.
-1) self_talk: حوّل ما قاله لصديقه إلى كلام يقوله لنفسه بصيغة المتكلم (أنا)، بنفس الروح والكلمات تقريبًا، في 3 إلى 4 جمل دافئة.
-2) advice: نصيحة قصيرة وفعّالة (جملتان إلى ثلاث) مخصصة لما حدث فعلًا، تساعده على ألا يلوم ذاته: تفصل الخطأ عن الذات وتحوّل الندم إلى خطوة عملية واحدة.
-3) shift_score: رقم من 0 إلى 100 تقيّم به بصدق مدى انتقاله من جلد الذات إلى التعلّم وتحمّل المسؤولية بلطف (0 = لا يزال يلوم ذاته ولم يتغيّر شيء، 50 = تحوّل جزئي، 100 = تحوّل واضح وصياغة لطيفة وبنّاءة).
+const SB_REPORT_SYSTEM_PROMPT = `أنت ${COMPANION_NAME}، مرافق داعم ضمن تطبيق "انصحني". ارتكب المستخدم خطأً ويميل إلى جلد ذاته. مرّ بتمرين: وصف ما حدث، كتب ما يقوله لنفسه، أعاد صياغته فاصلًا الخطأ عن ذاته، استخرج درسًا، ثم كتب ما كان سيقوله لصديق مقرّب وقع في الموقف نفسه.
+هدفك أن تقوده إلى مزيد من المرونة واللطف مع نفسه، وإلى تجاوز خطئه دون لوم، مع بقاء مسؤوليته عنه وتعلّمه منه. لا تبرّر الخطأ ولا تقلّل منه ولا تُنكره، ولا تقسُ عليه.
+اعتمد على تفاصيله هو: ما حدث فعلًا، وكلماته في الصياغة الجديدة والدرس وفي كلامه لصديقه. تجنّب العبارات العامة التي تصلح لأي شخص، ولا تكرّر العبارات القاسية التي قالها لنفسه.
+1) acknowledge: جملة أو جملتان تعترفان بمشاعره وبصعوبة الموقف بدفء، دون الموافقة على قسوته مع نفسه.
+2) self_talk: رسالة يقولها لنفسه بصيغة المتكلم (أنا)، من 4 إلى 5 جمل. ابنِها على رحمة كلامه لصديقه وفهمه ودعمه، لكن طبّقها على موقفه هو بالتحديد: اذكر ما حدث باختصار، وصف الخطأ بأنه فعل صدر منه لا صفة فيه، أدخل الدرس بكلماته، وانتهِ بإذن لطيف بأن يمضي. استعمل لغة مرنة مثل "يحق لي" و"أستطيع" و"أسمح لنفسي" و"أتعلّم"، وتجنّب لغة الإلزام مثل "يجب" و"لا بد".
+3) next_step: خطوة عملية صغيرة واحدة يستطيع فعلها اليوم أو غدًا، مرتبطة بالموقف: إصلاح أو اعتذار إن لزم، أو تطبيق الدرس، أو رعاية بسيطة لنفسه. جملة واحدة.
+4) advice: نصيحة قصيرة (جملتان) مخصصة لما حدث، عن كيفية التعامل مع صوت اللوم حين يعود، بحيث يرجع إلى الدرس والخطوة التالية بدل الاجترار.
+5) shift_score: رقم من 0 إلى 100 تقيّم به بصدق مدى انتقاله من جلد الذات إلى التعلّم وتحمّل المسؤولية بلطف (0 = لا يزال يلوم ذاته ولم يتغيّر شيء، 50 = تحوّل جزئي، 100 = تحوّل واضح وصياغة لطيفة وبنّاءة). إن كان كلامه لصديقه نفسه قاسيًا أو لائمًا فاجعل الدرجة منخفضة، وخاطبه في الرسائل بلطف أكبر.
+اكتب بعربية فصحى بسيطة ودافئة، دون وعظ، دون رموز تعبيرية، دون قوائم، ودون علامات تنصيص داخل النصوص.
 إذا لاحظت مؤشرات على ضيق شديد ومستمر أو أفكار إيذاء النفس، أضف "professional_referral": true مع سبب واضح ومحترم.
-أجب حصرًا بصيغة JSON دون أي نص إضافي: {"self_talk":"...", "advice":"...", "shift_score":0, "professional_referral":false, "referral_reason":""}`;
+أجب حصرًا بصيغة JSON دون أي نص إضافي: {"acknowledge":"...", "self_talk":"...", "next_step":"...", "advice":"...", "shift_score":0, "professional_referral":false, "referral_reason":""}`;
 async function runSbReport(){
   setState({sbLoading:true, sbError:''});
   const sb = state.sb;
@@ -2132,7 +2181,7 @@ async function runSbReport(){
   try{
     const res = await fetch("/.netlify/functions/ai-proxy", {
       method:"POST", headers:{ "Content-Type":"application/json" },
-      body: JSON.stringify({ max_tokens:600, system:SB_REPORT_SYSTEM_PROMPT, messages:[{role:"user", content:userMsg}] })
+      body: JSON.stringify({ max_tokens:1100, system:SB_REPORT_SYSTEM_PROMPT, messages:[{role:"user", content:userMsg}] })
     });
     const data = await res.json();
     const raw = (data.content||[]).map(b=>b.text||'').join('');
@@ -2163,13 +2212,18 @@ function screenSelfBlameReport(){
   const r = state.sb.result || {};
   return `${topbar('جلد الذات', null)}
   ${r.professional_referral? `<div class="referral-box"><span>${ic.alert}</span><span>${r.referral_reason || 'يُنصح بالتحدث مع مختص بخصوص ما تمر به.'}</span></div>`:''}
-  <p class="muted" style="font-size:13px; margin-bottom:8px;">الآن، قلها لنفسك بصوت هادئ:</p>
+  ${r.acknowledge ? companionSpeech(r.acknowledge, 36) : ''}
+  <p class="muted" style="font-size:13px; margin:14px 0 8px;">الآن، قلها لنفسك بصوت هادئ:</p>
   <div class="card" style="text-align:center;">
     <div style="display:flex; justify-content:center; margin-bottom:10px;">
       <button class="icon-btn" title="استمع" onclick="speakById('${registerSpeak(r.self_talk||'')}')">${ic.speaker}</button>
     </div>
     <p style="font-family:'Amiri'; font-size:18px; line-height:1.9;">"${esc(r.self_talk||'')}"</p>
   </div>
+  ${r.next_step ? `<div class="card" style="background:#EAF3EC; border:1px solid #CFE3D5; color:var(--ink);">
+    <div style="font-weight:800; font-size:14px; margin-bottom:6px;">🌱 خطوتك الصغيرة</div>
+    <p style="font-size:14px; line-height:1.9; margin:0;">${esc(r.next_step)}</p>
+  </div>` : ''}
   <div class="card" style="background:linear-gradient(160deg,#FFF6E6,#F3EFE4); border:1px solid #F0DBA6; color:var(--ink);">
     <div style="font-weight:800; font-size:14px; margin-bottom:6px; color:var(--ink);">💡 نصيحة لك</div>
     <p style="font-size:14px; line-height:1.9; margin:0;">${esc(r.advice||'')}</p>
