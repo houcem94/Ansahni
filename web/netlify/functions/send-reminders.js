@@ -55,7 +55,7 @@ const handler = async () => {
     try {
       const { data: plan } = await supabase
         .from('daily_plans')
-        .select('morning_adhkar_done, evening_adhkar_done, cbt_done, act_done')
+        .select('morning_adhkar_done, evening_adhkar_done, cbt_done, act_done, selfblame_done')
         .eq('user_id', sub.user_id)
         .eq('plan_date', todayStr)
         .maybeSingle();
@@ -63,8 +63,8 @@ const handler = async () => {
       let alreadyDone = false;
       if (plan) {
         if (activeSlot.name === 'morning') alreadyDone = plan.morning_adhkar_done;
-        // midi : on ne relance pas si l'utilisateur a déjà fait un exercice mental (CBT ou "كُنْ صَدِيقَكَ")
-        if (activeSlot.name === 'midday') alreadyDone = plan.cbt_done || plan.act_done;
+        // midi : on ne relance pas si l'utilisateur a déjà fait un exercice de pensées (CBT, "كُنْ صَدِيقَكَ" ou "جلد الذات")
+        if (activeSlot.name === 'midday') alreadyDone = plan.cbt_done || plan.act_done || plan.selfblame_done;
         if (activeSlot.name === 'evening') alreadyDone = plan.evening_adhkar_done;
       }
       if (alreadyDone) continue;

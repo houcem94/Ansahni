@@ -126,6 +126,7 @@
       radial-gradient(circle at 85% 90%, #E3E7DC 0%, transparent 45%), #EAE5D8; }
   #appRoot[data-theme="morning"]{ background:linear-gradient(165deg, #FDF3E0 0%, #F8E7C4 45%, #F3EFE4 100%); }
   #appRoot[data-theme="midday"]{ background:linear-gradient(165deg, #EAF4EE 0%, #DCEEE4 45%, #F3EFE4 100%); }
+  #appRoot[data-theme="inspire"]{ background:linear-gradient(165deg, #FFF3E3 0%, #FDE8DA 38%, #E4F3EC 100%); }
   #appRoot[data-theme="evening"]{ background:linear-gradient(170deg, #211F3B 0%, #322C57 45%, #453D74 100%); color:#EDEAF6; }
   #appRoot[data-theme="evening"] .app-header{ background:rgba(255,255,255,.06); }
   #appRoot[data-theme="evening"] .brand-name{ color:#F6F3FA; }
@@ -291,6 +292,7 @@ function planToDbFields(plan){
     daily_tip: plan.dailyTip || null,
     act_done: plan.actDone || false, act_summary: plan.actSummary || null,
     planning_done: plan.planningDone || false, cbt_done: plan.cbtDone || false,
+    selfblame_done: plan.selfBlameDone || false, thought_scores: plan.thoughtScores || {},
     day_rating: plan.dayRating || null, day_review_notes: plan.dayNotes || null,
     day_score: plan.score, day_note: plan.dailyNote, points_awarded: plan.pointsAwarded,
     main_emotion: plan.mainEmotion || null
@@ -306,6 +308,7 @@ function mapDbPlanToState(row){
     dailyTip: row.daily_tip || null,
     actDone: row.act_done || false, actSummary: row.act_summary || null,
     planningDone: row.planning_done || false, cbtDone: row.cbt_done || false,
+    selfBlameDone: row.selfblame_done || false, thoughtScores: row.thought_scores || {},
     dayRating: row.day_rating || 0, dayNotes: row.day_review_notes || '',
     score: row.day_score, dailyNote: row.day_note, pointsAwarded: row.points_awarded || false,
     mainEmotion: row.main_emotion || null
@@ -462,7 +465,7 @@ const ONBOARDING_SLIDES = [
 ];
 
 function newEmptyPlan(){
-  return { morningDone:false, tasks:[], planningDone:false, cbtDone:false, lunchDone:false, lunchType:null, eveningAdhkarDone:false, breathingDone:false, dayRating:0, dayNotes:'', score:null, dailyNote:null, pointsAwarded:false, mainEmotion:null, breathingSkipped:false, dailyTip:null, actDone:false, actSummary:null };
+  return { morningDone:false, tasks:[], planningDone:false, cbtDone:false, selfBlameDone:false, thoughtScores:{}, lunchDone:false, lunchType:null, eveningAdhkarDone:false, breathingDone:false, dayRating:0, dayNotes:'', score:null, dailyNote:null, pointsAwarded:false, mainEmotion:null, breathingSkipped:false, dailyTip:null, actDone:false, actSummary:null };
 }
 let state = {
   screen:'login', authError:'', email:'',
@@ -667,7 +670,7 @@ function checkReminders(){
   const now = new Date();
   const slots = [
     { key:'morning', done: state.plan.morningDone, t:REMINDER_TIMES.morning, title:'حان وقت أذكار الصباح ☀️', body:'ابدأ يومك مع أنيس — أذكار الصباح ثم مخطط يومك بانتظارك.' },
-    { key:'midday', done: (state.plan.cbtDone || state.plan.actDone), t:REMINDER_TIMES.midday, title:'وقت استراحة قصيرة 🌿', body:'خصّص دقائق لتمرين يخفف عنك — أنيس بانتظارك.' },
+    { key:'midday', done: (state.plan.cbtDone || state.plan.actDone || state.plan.selfBlameDone), t:REMINDER_TIMES.midday, title:'وقت استراحة قصيرة 🌿', body:'خصّص دقائق لتمرين يخفف عنك — أنيس بانتظارك.' },
     { key:'evening', done: state.plan.eveningAdhkarDone, t:REMINDER_TIMES.evening, title:'حان وقت أذكار المساء 🌙', body:'اختم يومك بالأذكار ولحظة هدوء مع أنيس.' },
   ];
   const shown = {...(state.plan.remindersShown||{})};
@@ -779,7 +782,8 @@ function renderHeader(){
 function themeForScreen(s){
   if(['morning_adhkar','morning_planning'].includes(s)) return 'morning';
   if(['lunch_choice','lunch_activity','lunch_today'].includes(s)) return 'midday';
-  if(['evening_intro','cbt','cbt_report','evening_adhkar','day_eval','breathing'].includes(s)) return 'evening';
+  if(['cbt','cbt_report','act','act_report','selfblame','selfblame_report'].includes(s)) return 'inspire';
+  if(['evening_intro','evening_adhkar','day_eval','breathing'].includes(s)) return 'evening';
   return 'neutral';
 }
 function ensureStars(){
@@ -850,7 +854,7 @@ function exercisesMenu(){
       doneText: sabah?'تمّت أذكار الصباح 🌿 وأذكار المساء بانتظارك بعد الظهر':'تمّت أذكار المساء، موعدنا غدًا 🌙', action:'openAdhkar()' })}
   ${exerciseCard({ icon:'🧠', bg:'var(--sage-light)', color:'var(--sage)', title:'إعادة صياغة الأفكار', sub:'5 خطوات — إن شغلتك فكرة مزعجة', done:p.cbtDone, doneText:'تم اليوم، موعدنا غدًا 🌿', action:'startEveningFlow()' })}
   ${exerciseCard({ icon:'🤲', bg:'#FDEDE9', color:'var(--danger)', title:'كُنْ صَدِيقَكَ', sub:'دقيقتان لتتقبّل نفسك بلطف', done:p.actDone, doneText:'تم اليوم، موعدنا غدًا 🌿', action:"startActFlow('home')" })}
-  ${exerciseCard({ icon:'🌱', bg:'var(--sand-deep)', color:'var(--ink-soft)', title:'جلد الذات', sub:'قريبًا — تمرين جديد قيد الإعداد', soon:true })}`;
+  ${exerciseCard({ icon:'🌱', bg:'var(--sage-light)', color:'var(--sage)', title:'جلد الذات', sub:'أخطأتُ؟ سأتعلّم بدل أن ألوم نفسي', done:p.selfBlameDone, doneText:'تم اليوم، موعدنا غدًا 🌿', action:'startSelfBlameFlow()' })}`;
 }
 function heroCard(){
   const p = state.plan;
@@ -869,7 +873,10 @@ function heroCard(){
   const friend = { done:p.actDone, emoji:'🤲', label:'كُنْ صَدِيقَكَ', title:'كن صديقًا لنفسك',
     text:'تمرين قصير لتتقبّل نفسك كما تتقبّل أعزّ أصدقائك.', action:"startActFlow('home')", cta:'ابدأ التمرين',
     bg:'linear-gradient(135deg,#FDEDE9,#F3EFE4)', color:'var(--danger)' };
-  const order = sabah ? [adhkar, planning, cbt, friend] : [adhkar, cbt, friend, planning];
+  const selfblame = { done:p.selfBlameDone, emoji:'🌱', label:'جلد الذات', title:'أخطأتَ؟ تعلّم بدل أن تلوم نفسك',
+    text:'تمرين قصير يحوّل الخطأ إلى درس.', action:'startSelfBlameFlow()', cta:'ابدأ التمرين',
+    bg:'linear-gradient(135deg,#EAF4EE,#DCEEE4)', color:'var(--sage)' };
+  const order = sabah ? [adhkar, planning, cbt, friend, selfblame] : [adhkar, cbt, friend, selfblame, planning];
   const next = order.find(x=>!x.done);
   if(!next){
     return `<div class="card" style="background:linear-gradient(135deg,#EAF4EE,#DCEEE4); border:none; padding:22px; text-align:center;">
@@ -998,11 +1005,10 @@ function screenMonthlyPlan(){
   ${!hasYearly ? `<div class="card" style="text-align:center;">
     <p style="font-size:13.5px; margin-bottom:12px;">لا توجد أهداف سنوية بعد لتختار منها.</p>
     <button class="btn" onclick="openYearlyPlan(${yearLbl})">🎯 ضع أهداف السنة أولًا</button>
-  </div>` : `<p class="muted" style="font-size:12px; margin:0 0 10px;">من أهداف سنة ${yearLbl}:</p>`}
-  ${hasYearly ? MONTHLY_CATEGORIES.map(c=>{
+  </div>` : `<p class="muted" style="font-size:12px; margin:0 0 10px;">اختر من أهداف سنة ${yearLbl}، أو أضف هدفًا جديدًا في أي جانب:</p>`}
+  ${MONTHLY_CATEGORIES.map(c=>{
     const yGoals = yp.goals.filter(g=>g.category===c.key && g.text);
     const legacy = mp.goals.filter(g=>g.category===c.key && !g.yearlyId);
-    if(yGoals.length===0 && legacy.length===0) return '';
     return `<div class="card">
       <label style="font-weight:700; font-size:13.5px; display:block; margin-bottom:10px;">${c.emoji} ${c.label}</label>
       ${yGoals.map(yg=>{
@@ -1019,8 +1025,12 @@ function screenMonthlyPlan(){
         <input class="field" style="flex:1;" value="${esc(g.text)}" oninput="renameMonthlyGoalSilent('${g.id}', this.value)" onchange="renameMonthlyGoal('${g.id}', this.value)" />
         <button class="icon-btn" style="width:40px; height:40px; flex-shrink:0;" title="حذف" onclick="deleteMonthlyGoal('${g.id}')">✕</button>
       </div>`).join('')}
+      <div class="row" style="margin-top:6px;">
+        <input class="field" id="newgoal-${c.key}" placeholder="أضف هدفًا جديدًا ليس ضمن أهداف السنة..." style="flex:1;" onkeydown="if(event.key==='Enter')addMonthlyGoal('${c.key}')" />
+        <button class="btn" style="width:44px; padding:0; flex-shrink:0;" onclick="addMonthlyGoal('${c.key}')">+</button>
+      </div>
     </div>`;
-  }).join('') : ''}
+  }).join('')}
   ${state.monthlyError ? `<div class="error-text" style="text-align:center; margin-bottom:8px;">${state.monthlyError}</div>` : ''}
   <button class="btn" style="margin-top:6px;" onclick="finishMonthlyPlan()">${setup ? 'حفظ والبدء 🚀' : 'حفظ والعودة'}</button>
   ${(!setup && isCurrent && hasGoals) ? `<button class="btn secondary" style="margin-top:10px;" onclick="go('monthly_review')">📝 تقييم هذا الشهر</button>` : ''}
@@ -1238,7 +1248,7 @@ function screenHome(){
   <div class="topbar">
     <span></span>
     <div>
-      <div class="eyebrow">${new Date().toLocaleDateString('fr-FR',{weekday:'long', day:'numeric', month:'long'})}</div>
+      <div class="eyebrow">${arDateLong(new Date())}</div>
       <h2 style="font-size:19px;">مرحبًا${state.userName? ' يا '+state.userName:''} 👋</h2>
     </div>
     <span style="width:36px;"></span>
@@ -1588,7 +1598,24 @@ async function cbtContinue(){
     runAiReport();
   }
 }
+function exerciseIntro(o){
+  return `${topbar(o.title, "go('home')")}
+  <div class="card" style="text-align:center; padding:26px 20px; background:linear-gradient(160deg,#FFFFFF,#FFF8EE);">
+    <div style="font-size:46px; margin-bottom:8px;">${o.emoji}</div>
+    <h2 style="font-size:21px; margin-bottom:12px;">${o.title}</h2>
+    <p style="font-size:14.5px; line-height:2; color:var(--ink-soft); margin:0;">${o.text}</p>
+    <div style="display:inline-block; margin-top:14px; background:var(--sage-light); color:var(--sage-dark); font-weight:700; font-size:12.5px; padding:6px 14px; border-radius:999px;">⏱ ${o.time}</div>
+  </div>
+  ${companionSpeech(o.encourage, 40)}
+  <button class="btn" style="margin-top:16px;" onclick="${o.action}">${o.cta}</button>`;
+}
+function beginCbt(){ setCbt({started:true}); }
+function beginAct(){ setAct({started:true}); }
 function screenCbt(){
+  if(!state.cbt.started) return exerciseIntro({ title:'إعادة صياغة الأفكار', emoji:'🧠', time:'أقل من دقيقتين — 5 خطوات',
+    text:'أحيانًا تمرّ بنا أفكار تُثقل القلب وتبدو كأنها حقائق، وهي في الحقيقة مجرد أفكار. سنفحصها معًا بلطف، خطوة بعد خطوة، لنصل إلى نظرة أهدأ وأكثر إنصافًا لك.',
+    encourage:'كثيرون جرّبوا هذا التمرين وشعروا بخفّة بعده. خطوة صغيرة منك الآن تصنع فرقًا حقيقيًا، وأنا معك في كل خطوة 🌿',
+    action:'beginCbt()', cta:'هيّا نبدأ' });
   if(state.cbt.showReflection) return `${topbar('إعادة صياغة الأفكار', "go('home')")}${reflectionView()}`;
   const s = state.cbt.step;
   const ask = (text)=> `<div class="bubble" style="margin-bottom:16px;">${companionAvatar(30)}<div><div style="font-weight:700; font-size:12px; opacity:.8; margin-bottom:3px;">${COMPANION_NAME}</div><div>${text}</div></div></div>`;
@@ -1771,7 +1798,7 @@ async function runAiReport(){
     const parsed = JSON.parse(raw.replace(/```json|```/g,'').trim());
     setState({aiLoading:false, aiReport:parsed});
     if(state.autoSpeak && parsed.summary) speakText(parsed.summary);
-    await patchPlan({mainEmotion: c.emotion, cbtDone:true});
+    await patchPlan({mainEmotion: c.emotion, cbtDone:true, thoughtScores:{...(state.plan.thoughtScores||{}), cbt:{ score: computeCbtThoughtScore(c), before:c.beliefBefore, oldAfter:c.beliefOldAfter, newBelief:c.beliefAfter }}});
     await refreshDayScore();
     if(!DEMO_MODE && supabase && state.cbt.id){
       await dbUpdateCbtSession(state.cbt.id, {
@@ -1839,7 +1866,7 @@ function reportSection(title, text, icon){
    ============================================================ */
 const ACT_TOTAL_STEPS = 3;
 async function startActFlow(returnScreen){
-  state.act = { step:0, showReflection:false, reflectionText:'', reflectionLoading:false, reflectionAiUsed:null,
+  state.act = { started:false, step:0, showReflection:false, reflectionText:'', reflectionLoading:false, reflectionAiUsed:null,
     worry:'', emotion:'', emotionIntensity:50, friendAdvice:'', selfTalk:null, anchorPhrase:null, encouragement:null,
     returnScreen: returnScreen || 'home' };
   go('act');
@@ -1890,6 +1917,10 @@ async function actContinue(){
   }
 }
 function screenAct(){
+  if(!state.act.started) return exerciseIntro({ title:'كُنْ صَدِيقَكَ', emoji:'🤲', time:'حوالي دقيقتين — 3 خطوات',
+    text:'نُحسن مواساة الآخرين، وننسى أن نمنح أنفسنا اللطف ذاته. في هذا التمرين ستتخيّل صديقًا يمرّ بما تمرّ به، وتكتشف الكلمات الدافئة التي تستحقها أنت أيضًا.',
+    encourage:'أنت تستحق هذا اللطف يا صديقي. ابدأ، وسترى كم كلماتك قادرة على مواساتك 🤍',
+    action:'beginAct()', cta:'أنا جاهز' });
   if(state.act.showReflection) return `${topbar('كُنْ صَدِيقَكَ', "go('home')")}${actReflectionView()}`;
   const s = state.act.step;
   const ask = (text)=> `<div class="bubble" style="margin-bottom:16px;">${companionAvatar(30)}<div><div style="font-weight:700; font-size:12px; opacity:.8; margin-bottom:3px;">${COMPANION_NAME}</div><div>${text}</div></div></div>`;
@@ -1940,7 +1971,8 @@ const ACT_REPORT_SYSTEM_PROMPT = `أنت ${COMPANION_NAME}، مرافق داعم
 ثم استخرج من ذلك عبارة قصيرة جدًا (5 إلى 9 كلمات) تصلح كـ"عبارة ترسيخ" يردّدها المستخدم وقت الحاجة، وكأنها ملخّص لحكمته الخاصة.
 ثم اكتب كلمة تشجيع دافئة (3-4 جمل) تربط ذلك تحديدًا بما شاركه عن قلقه وشعوره، دون عموميات.
 إذا لاحظت مؤشرات على ضيق شديد ومستمر أو أفكار إيذاء النفس، أضف "professional_referral": true مع سبب واضح ومحترم.
-أجب حصرًا بصيغة JSON دون أي نص إضافي: {"self_talk":"...", "anchor_phrase":"...", "encouragement":"...", "professional_referral":false, "referral_reason":""}`;
+ثم قيّم بصدق في compassion_score (رقم من 0 إلى 100) مدى لطف وتعاطف ما كتبه المستخدم لصديقه (0 = قاسٍ أو فارغ أو يلوم، 50 = محايد، 100 = دافئ ومتعاطف وبنّاء).
+أجب حصرًا بصيغة JSON دون أي نص إضافي: {"self_talk":"...", "anchor_phrase":"...", "encouragement":"...", "compassion_score":0, "professional_referral":false, "referral_reason":""}`;
 async function runActReport(){
   setState({actLoading:true, actError:''});
   const a = state.act;
@@ -1959,7 +1991,7 @@ async function runActReport(){
     state.act.professionalReferral = parsed.professional_referral||false; state.act.referralReason = parsed.referral_reason||'';
     setState({actLoading:false});
     if(state.autoSpeak) speakText(parsed.self_talk);
-    await patchPlan({ actDone:true, actSummary:{ worry:a.worry, emotion:a.emotion, anchorPhrase:parsed.anchor_phrase } });
+    await patchPlan({ actDone:true, actSummary:{ worry:a.worry, emotion:a.emotion, anchorPhrase:parsed.anchor_phrase }, thoughtScores:{...(state.plan.thoughtScores||{}), act:{ score: clampScore(parsed.compassion_score, 70) }} });
     await refreshDayScore();
   }catch(err){
     console.error(err);
@@ -1995,6 +2027,154 @@ function screenActReport(){
   </div>
   ${companionSpeech(a.encouragement||'', 36)}
   <button class="btn" style="margin-top:16px;" onclick="go('${back}')">${back==='evening_adhkar' ? 'متابعة إلى أذكار المساء' : 'العودة إلى الرئيسية'}</button>`;
+}
+
+/* ============================================================
+   تمرين "جلد الذات": أخطأتُ، سأتعلّم بدل أن ألوم نفسي
+   ============================================================ */
+const SB_TOTAL_STEPS = 5;
+const SB_FIELDS = [
+  { id:'sbHappened', key:'happened' }, { id:'sbSelfTalk', key:'selfTalk' }, { id:'sbReframe', key:'reframe' },
+  { id:'sbLesson', key:'lesson' }, { id:'sbFriendAdvice', key:'friendAdvice' }
+];
+async function callAiText(system, userMsg, maxTokens, fallback){
+  try{
+    const res = await fetch("/.netlify/functions/ai-proxy", {
+      method:"POST", headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({ max_tokens:maxTokens, system, messages:[{role:"user", content:userMsg}] })
+    });
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const data = await res.json();
+    const text = (data.content||[]).map(b=>b.text||'').join('').trim();
+    if(!text) throw new Error('empty response');
+    return text;
+  }catch(e){ console.error('callAiText error:', e); return fallback; }
+}
+function startSelfBlameFlow(){
+  state.sb = { started:false, step:0, happened:'', selfTalk:'', reframe:'', lesson:'', friendStatement:'', friendLoading:false, friendAdvice:'', result:null };
+  go('selfblame');
+}
+function setSb(patch){ state.sb = {...state.sb, ...patch}; render(); }
+function beginSb(){ setSb({started:true}); }
+function sbProgress(){
+  let segs=''; for(let i=0;i<SB_TOTAL_STEPS;i++){ segs += `<div class="progress-seg ${i<=state.sb.step?'active':''}"></div>`; }
+  return `<div class="progress-track">${segs}</div>`;
+}
+const FRIEND_STATEMENT_PROMPT = `أنت ${COMPANION_NAME}. سيعطيك المستخدم وصفًا لخطأ ارتكبه. أعد صياغته على لسان صديق مقرّب جاء يخبره بما فعل، بصيغة المتكلم ("لقد..."، "أنا...")، في جملتين أو ثلاث على الأكثر، بنفس الوقائع دون مبالغة ودون أي حكم أو تبرير أو نصيحة. اكتب كلام الصديق فقط دون مقدمة ودون علامات تنصيص.`;
+async function loadFriendStatement(){
+  const fallback = `يا صديقي، حدث معي أمر أخطأت فيه وأشعر بالسوء حياله: ${state.sb.happened}`;
+  let text = await callAiText(FRIEND_STATEMENT_PROMPT, `ما فعله المستخدم: ${state.sb.happened}`, 200, fallback);
+  text = text.replace(/^["«“]+|["»”]+$/g, '').trim();
+  setSb({ friendStatement:text, friendLoading:false });
+}
+function sbNext(){
+  const sb = state.sb, f = SB_FIELDS[sb.step];
+  const el = document.getElementById(f.id);
+  const val = el ? el.value.trim() : (sb[f.key]||'').trim();
+  if(!val) return;
+  state.sb[f.key] = val;
+  if(sb.step===3){
+    state.sb.step = 4; state.sb.friendStatement=''; state.sb.friendLoading=true;
+    render(); loadFriendStatement(); return;
+  }
+  if(sb.step===4){ go('selfblame_report'); runSbReport(); return; }
+  state.sb.step = sb.step+1; render();
+}
+function screenSelfBlame(){
+  const sb = state.sb;
+  if(!sb.started) return exerciseIntro({ title:'جلد الذات', emoji:'🌱', time:'حوالي 4 دقائق — 5 خطوات',
+    text:'الخطأ جزء من كوننا بشرًا، لكن اللوم القاسي لا يُصلحه بل يُثقلنا. هنا سنحوّل لحظة الخطأ إلى درس: تفصل بين «أنت» و«الخطأ الذي ارتكبته»، وتتحدث إلى نفسك بلطف الصديق.',
+    encourage:'أن تتوقف عند خطئك لتتعلم منه شجاعة، لا ضعف. دقائق قليلة، وتخرج بقلب أخف وخطوة أوضح 🌱',
+    action:'beginSb()', cta:'هيّا نتعلّم من الخطأ' });
+  const ask = (text)=> `<div class="bubble" style="margin-bottom:16px;">${companionAvatar(30)}<div><div style="font-weight:700; font-size:12px; opacity:.8; margin-bottom:3px;">${COMPANION_NAME}</div><div>${text}</div></div></div>`;
+  const s = sb.step;
+  const area = (id, key, ph, rows) => `<textarea class="field" rows="${rows||4}" id="${id}" placeholder="${ph}" oninput="state.sb.${key}=this.value">${esc(sb[key])}</textarea>`;
+  let body = '';
+  if(s===0){
+    body = `${ask('ما الذي حدث؟ احكِ لي بصدق ودون تجميل: ما الخطأ الذي وقع؟')}${area('sbHappened','happened','اكتب ما حدث...')}`;
+  } else if(s===1){
+    body = `${ask('اكتب الآن كل ما تقوله لنفسك بسبب ما حدث — حتى أقسى العبارات. أخرجها هنا كما هي، فلا أحد يحاسبك 🤍')}${area('sbSelfTalk','selfTalk','ماذا تقول لنفسك؟...')}`;
+  } else if(s===2){
+    body = `${ask('الآن لنفصل بين «أنت» و«ما فعلته». الخطأ شيء صدر منك، وليس هو أنت. أعد صياغة ما كتبته قبل قليل بكلماتك أنت.')}
+    <div class="card" style="font-size:13px; line-height:1.9;"><div class="muted" style="font-size:12px; margin-bottom:4px;">ما كتبته قبل قليل:</div>${esc(sb.selfTalk)}</div>
+    <div class="card" style="background:linear-gradient(160deg,#FFF6E6,#F3EFE4); border:1px solid #F0DBA6; font-size:13px; line-height:1.9; color:var(--ink);">
+      <b>مثال فقط، اكتب صياغتك أنت:</b><br>بدل «أنا فاشل ولا أنفع لشيء» ← «ارتكبتُ خطأً في كذا، وهذا لا يلغي قيمتي»
+    </div>
+    ${area('sbReframe','reframe','اكتب صياغتك الجديدة بنفسك...')}`;
+  } else if(s===3){
+    body = `${ask('ماذا تعلّمت من هذا الموقف في النهاية؟ ما الدرس الذي تأخذه معك؟')}${area('sbLesson','lesson','الدرس الذي تعلمته...')}`;
+  } else {
+    body = `${ask('والآن، تحدّث إلى نفسك كما تتحدث إلى صديق مقرّب. تخيّل أنه جاءك وقال لك:')}
+    ${sb.friendLoading
+      ? `<div style="text-align:center; padding:22px 0;"><div class="spinner"></div><p class="muted" style="margin-top:10px; font-size:13px;">لحظة...</p></div>`
+      : `<div class="card" style="background:linear-gradient(160deg,#FFF6E6,#F3EFE4); border:1px solid #F0DBA6; color:var(--ink);"><p style="font-family:'Amiri'; font-size:17px; line-height:1.9; margin:0;">«${esc(sb.friendStatement)}»</p></div>
+         <p class="muted" style="font-size:13px; margin:14px 0 8px;">ماذا ستقول له؟</p>
+         ${area('sbFriendAdvice','friendAdvice','اكتب ما ستقوله لصديقك...')}`}`;
+  }
+  const lastStep = s===4;
+  return `${topbar('جلد الذات', "go('home')")}${sbProgress()}${body}
+  <button class="btn" style="margin-top:16px;" ${sb.friendLoading?'disabled':''} onclick="sbNext()">${lastStep ? 'إنهاء التمرين' : 'التالي'}</button>`;
+}
+const SB_REPORT_SYSTEM_PROMPT = `أنت ${COMPANION_NAME}، مرافق داعم ضمن تطبيق "انصحني". ارتكب المستخدم خطأً ويميل إلى جلد ذاته، وقد مرّ بتمرين: وصف ما حدث، كتب ما يقوله لنفسه، أعاد صياغته فاصلًا الخطأ عن ذاته، استخرج درسًا، ثم كتب ما كان سيقوله لصديق مقرّب جاءه بنفس الموقف.
+1) self_talk: حوّل ما قاله لصديقه إلى كلام يقوله لنفسه بصيغة المتكلم (أنا)، بنفس الروح والكلمات تقريبًا، في 3 إلى 4 جمل دافئة.
+2) advice: نصيحة قصيرة وفعّالة (جملتان إلى ثلاث) مخصصة لما حدث فعلًا، تساعده على ألا يلوم ذاته: تفصل الخطأ عن الذات وتحوّل الندم إلى خطوة عملية واحدة.
+3) shift_score: رقم من 0 إلى 100 تقيّم به بصدق مدى انتقاله من جلد الذات إلى التعلّم وتحمّل المسؤولية بلطف (0 = لا يزال يلوم ذاته ولم يتغيّر شيء، 50 = تحوّل جزئي، 100 = تحوّل واضح وصياغة لطيفة وبنّاءة).
+إذا لاحظت مؤشرات على ضيق شديد ومستمر أو أفكار إيذاء النفس، أضف "professional_referral": true مع سبب واضح ومحترم.
+أجب حصرًا بصيغة JSON دون أي نص إضافي: {"self_talk":"...", "advice":"...", "shift_score":0, "professional_referral":false, "referral_reason":""}`;
+async function runSbReport(){
+  setState({sbLoading:true, sbError:''});
+  const sb = state.sb;
+  const userMsg = `ما حدث: ${sb.happened}
+ما يقوله لنفسه: ${sb.selfTalk}
+صياغته الجديدة التي فصل فيها الخطأ عن ذاته: ${sb.reframe}
+الدرس الذي تعلّمه: ${sb.lesson}
+ما قاله لصديق مقرّب جاءه بنفس الموقف: ${sb.friendAdvice}`;
+  try{
+    const res = await fetch("/.netlify/functions/ai-proxy", {
+      method:"POST", headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({ max_tokens:600, system:SB_REPORT_SYSTEM_PROMPT, messages:[{role:"user", content:userMsg}] })
+    });
+    const data = await res.json();
+    const raw = (data.content||[]).map(b=>b.text||'').join('');
+    const parsed = JSON.parse(raw.replace(/```json|```/g,'').trim());
+    if(!parsed.self_talk) throw new Error('invalid shape');
+    state.sb.result = parsed;
+    setState({sbLoading:false});
+    if(state.autoSpeak) speakText(parsed.self_talk);
+    await patchPlan({ selfBlameDone:true, thoughtScores:{...(state.plan.thoughtScores||{}), selfblame:{ score: clampScore(parsed.shift_score, 60) }} });
+    await refreshDayScore();
+  }catch(err){
+    console.error(err);
+    setState({sbLoading:false, sbError:'تعذّر الاتصال بالمساعد الذكي حاليًا. حاول لاحقًا.'});
+  }
+}
+function screenSelfBlameReport(){
+  if(state.sbLoading){
+    return `${topbar('جلد الذات', null)}
+    <div style="text-align:center; padding-top:60px;"><div class="spinner"></div><p class="muted" style="margin-top:16px;">${COMPANION_NAME} يُعِدّ كلماتك الآن...</p></div>`;
+  }
+  if(state.sbError){
+    return `${topbar('جلد الذات', null)}
+    <div style="text-align:center; padding-top:40px;">
+      <div style="color:var(--ink-soft); margin-bottom:10px;">${ic.alert}</div>
+      <p style="font-size:14px;">${state.sbError}</p>
+      <button class="btn" style="margin-top:16px;" onclick="runSbReport()">إعادة المحاولة</button></div>`;
+  }
+  const r = state.sb.result || {};
+  return `${topbar('جلد الذات', null)}
+  ${r.professional_referral? `<div class="referral-box"><span>${ic.alert}</span><span>${r.referral_reason || 'يُنصح بالتحدث مع مختص بخصوص ما تمر به.'}</span></div>`:''}
+  <p class="muted" style="font-size:13px; margin-bottom:8px;">الآن، قلها لنفسك بصوت هادئ:</p>
+  <div class="card" style="text-align:center;">
+    <div style="display:flex; justify-content:center; margin-bottom:10px;">
+      <button class="icon-btn" title="استمع" onclick="speakById('${registerSpeak(r.self_talk||'')}')">${ic.speaker}</button>
+    </div>
+    <p style="font-family:'Amiri'; font-size:18px; line-height:1.9;">"${esc(r.self_talk||'')}"</p>
+  </div>
+  <div class="card" style="background:linear-gradient(160deg,#FFF6E6,#F3EFE4); border:1px solid #F0DBA6; color:var(--ink);">
+    <div style="font-weight:800; font-size:14px; margin-bottom:6px; color:var(--ink);">💡 نصيحة لك</div>
+    <p style="font-size:14px; line-height:1.9; margin:0;">${esc(r.advice||'')}</p>
+  </div>
+  <button class="btn" style="margin-top:16px;" onclick="go('home')">العودة إلى الرئيسية</button>`;
 }
 
 function screenEveningAdhkar(){
@@ -2084,6 +2264,7 @@ function computeDayScore(plan, cbtCompleted, breathingCompleted){
   return Math.min(100, score);
 }
 const NOTE_SYSTEM_PROMPT = `أنت ${COMPANION_NAME}، مدرّب داعم ضمن تطبيق "انصحني". بناءً على ملخص يوم المستخدم ودرجته من 100، وسجل أدائه في الأيام السابقة إن توفر، اكتب ملاحظة (4-6 جمل) بالعربية:
+مهم: النقطة لا تقيس عدد التمارين، بل مدى تغيّر أفكار المستخدم نحو الأفضل في تمارين الأفكار إن وُجدت؛ فاشرح له بلطف سبب نقطته بناءً على ذلك، وإن لم يُجرِ تمرين أفكار فاعتبر يومه هادئًا ولا تلمه.
 تقدّر ما أنجزه اليوم، ثم قارن بلطف مع نمط الأيام السابقة إن وُجد سجل (تحسّن، تراجع، أو ثبات، أو تكرار شعور معين) وعلّق على ذلك تحديدًا كمتابعة شخصية حقيقية له، ثم اقترح نقطة صغيرة للغد، وانهِ بجملة تحفيزية دافئة. إن لم يتوفر سجل سابق، اكتفِ بالتعليق على يومه فقط دون اختلاق مقارنة. لا تقدّم تشخيصًا طبيًا أو نفسيًا. اكتب نصًا عاديًا فقط دون JSON.`;
 function buildHistoryContext(){
   const recent = [...state.scoreHistory].filter(h=>h.date!==todayStr()).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6);
@@ -2091,18 +2272,22 @@ function buildHistoryContext(){
   return recent.map(h=>`${h.date}: نقطة ${h.score}/100${h.emotion? '، الشعور الأساسي: '+h.emotion : ''}`).join('\n');
 }
 /* ---- Note du jour calculée en direct à chaque exercice terminé (100 points) ---- */
+function computeCbtThoughtScore(c){
+  const drop = (c.beliefBefore||0) - (c.beliefOldAfter||0);           // baisse de la croyance dans la pensée négative
+  const dropScore = Math.max(0, Math.min(100, 50 + drop/2));           // 50 = aucun changement
+  return Math.round(0.6*dropScore + 0.4*(c.beliefAfter||0));            // + croyance dans la nouvelle pensée
+}
+function clampScore(v, fallback){ v = Number(v); return isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : fallback; }
 function computeExerciseScore(plan){
-  let sc = 0;
-  if(plan.morningDone) sc += 15;
-  if(plan.eveningAdhkarDone) sc += 15;
-  if(plan.planningDone){
-    sc += 10;
-    const t = plan.tasks || [];
-    if(t.length) sc += Math.round((t.filter(x=>x.done).length / t.length) * 20);
-  }
-  if(plan.cbtDone) sc += 20;
-  if(plan.actDone) sc += 20;
-  return Math.min(100, sc);
+  // La note reflète l'évolution des pensées (exercices de pensées), pas le nombre d'exercices.
+  const ts = plan.thoughtScores || {};
+  const vals = Object.values(ts).map(v => (v && typeof v.score==='number') ? v.score : null).filter(v => v!==null);
+  if(vals.length) return Math.round(vals.reduce((a,b)=>a+b,0) / vals.length);
+  // Aucun exercice de pensées : journée calme (adhkar / planning) => bonne note
+  if(!(plan.morningDone || plan.eveningAdhkarDone || plan.planningDone)) return 0;
+  const t = plan.tasks || [];
+  const ratio = t.length ? t.filter(x=>x.done).length / t.length : 0;
+  return 70 + Math.round(ratio*15);
 }
 async function refreshDayScore(){
   const score = computeExerciseScore(state.plan);
@@ -2139,7 +2324,7 @@ function todayScoreCard(){
       <div class="score-badge" style="--pct:${p.score};"><div class="score-badge-inner">${p.score}</div></div>
       <div style="flex:1;">
         <div style="font-weight:700; font-size:14.5px;">نقطتك اليوم</div>
-        <div class="muted" style="font-size:12.5px; margin-top:3px;">${p.pointsAwarded ? 'أحسنت! نلت +5 🏆 نقاط مكافأة اليوم' : 'ترتفع مع كل تمرين تنجزه — عند 60 تنال نقاط المكافأة'}</div>
+        <div class="muted" style="font-size:12.5px; margin-top:3px;">نقطتك تعكس مدى تغيّر أفكارك نحو الأفضل، لا عدد التمارين${p.pointsAwarded ? ' · +5 🏆' : ''}</div>
       </div>
     </div>
     ${p.dailyNote ? `<div style="margin-top:12px;">${companionSpeech(p.dailyNote, 34)}</div>` : ''}
@@ -2149,9 +2334,13 @@ function todayScoreCard(){
 async function generateDailyNote(plan, score){
   const yes = v => v ? 'نعم' : 'لا';
   const tasksDone = plan.tasks.filter(t=>t.done).length;
-  const exercises = `أذكار الصباح: ${yes(plan.morningDone)}. أذكار المساء: ${yes(plan.eveningAdhkarDone)}. مخطط اليوم: ${yes(plan.planningDone)} (المهام المنجزة: ${tasksDone}/${plan.tasks.length}). تمرين إعادة صياغة الأفكار: ${plan.cbtDone ? 'مكتمل'+(plan.mainEmotion? ' (الشعور الأساسي: '+plan.mainEmotion+')':'') : 'لا'}. تمرين "كُنْ صَدِيقَكَ": ${plan.actDone ? 'مكتمل'+(plan.actSummary? ' — عبارة الترسيخ: "'+plan.actSummary.anchorPhrase+'"':'') : 'لا'}.`;
+  const ts = plan.thoughtScores || {};
+  const cbtLine = plan.cbtDone && ts.cbt ? `مكتمل — درجة اعتقاده بالفكرة السلبية انتقلت من ${ts.cbt.before}/100 إلى ${ts.cbt.oldAfter}/100، وتصديقه للفكرة الجديدة ${ts.cbt.newBelief}/100${plan.mainEmotion? ' (الشعور الأساسي: '+plan.mainEmotion+')':''}` : 'لا';
+  const actLine = plan.actDone ? `مكتمل — درجة لطفه مع نفسه ${ts.act ? ts.act.score : '؟'}/100${plan.actSummary? '، عبارة الترسيخ: "'+plan.actSummary.anchorPhrase+'"':''}` : 'لا';
+  const sbLine = plan.selfBlameDone ? `مكتمل — درجة تحوّله من لوم الذات إلى التعلّم ${ts.selfblame ? ts.selfblame.score : '؟'}/100` : 'لا';
+  const exercises = `أذكار الصباح: ${yes(plan.morningDone)}. أذكار المساء: ${yes(plan.eveningAdhkarDone)}. مخطط اليوم: ${yes(plan.planningDone)} (المهام المنجزة: ${tasksDone}/${plan.tasks.length}). تمرين إعادة صياغة الأفكار: ${cbtLine}. تمرين "كُنْ صَدِيقَكَ": ${actLine}. تمرين جلد الذات: ${sbLine}.`;
   const summary = `تمارين المستخدم اليوم — ${exercises}
-النقطة الحالية: ${score}/100 (قد يُكمل تمارين أخرى لاحقًا اليوم).
+النقطة الحالية: ${score}/100 (تعكس تغيّر أفكاره نحو الأفضل لا عدد التمارين، وقد يُكمل تمارين أخرى لاحقًا اليوم).
 سجل الأيام السابقة (الأحدث أولًا):
 ${buildHistoryContext()}`;
   try{
@@ -2250,7 +2439,10 @@ function targetMonthKey(){
   return d.getDate() >= MONTH_END_THRESHOLD ? ymKey(new Date(d.getFullYear(), d.getMonth()+1, 1)) : ymKey(d);
 }
 function yearOfKey(key){ return parseInt(key.slice(0,4), 10); }
-function monthLabel(key){ const parts = key.split('-').map(Number); return new Date(parts[0], parts[1]-1, 1).toLocaleDateString('ar-EG',{month:'long', year:'numeric'}); }
+const AR_MONTHS = ['جانفي','فيفري','مارس','أفريل','ماي','جوان','جويلية','أوت','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const AR_DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+function arDateLong(d){ return `${AR_DAYS[d.getDay()]} ${d.getDate()} ${AR_MONTHS[d.getMonth()]}`; }
+function monthLabel(key){ const p = key.split('-').map(Number); return `${AR_MONTHS[p[1]-1]} ${p[0]}`; }
 function monthlyPlanKey(email, key){ return `ansahni:monthlyplan:${email}:${key || monthKey()}`; }
 async function loadMonthlyPlan(key){
   key = key || state.monthlyKey || targetMonthKey();
@@ -2471,7 +2663,7 @@ function addTask(inputId){
 function toggleTask(i){ state.plan.tasks[i].done = !state.plan.tasks[i].done; patchPlan({tasks: state.plan.tasks}); }
 
 async function startEveningFlow(){
-  state.cbt = { id:null, step:0, showReflection:false, reflectionText:'', reflectionLoading:false, automaticThought:'', beliefBefore:50, emotion:'', emotionIntensity:50,
+  state.cbt = { id:null, started:false, step:0, showReflection:false, reflectionText:'', reflectionLoading:false, automaticThought:'', beliefBefore:50, emotion:'', emotionIntensity:50,
     evidenceFor:'', evidenceAgainst:'', helpsNow:null, harmsNow:null, thinkingErrors:[], newThoughtUser:'', beliefAfter:50, beliefOldAfter:50 };
   state.aiReport = null; state.aiError='';
   if(!DEMO_MODE && supabase && currentUserId && state.plan.id){
@@ -2592,6 +2784,8 @@ function render(){
     case 'day_eval': html = screenDayEval(); break;
     case 'breathing': html = screenBreathing(); break;
     case 'monthly_plan': html = screenMonthlyPlan(); break;
+    case 'selfblame': html = screenSelfBlame(); break;
+    case 'selfblame_report': html = screenSelfBlameReport(); break;
     case 'yearly_plan': html = screenYearlyPlan(); break;
     case 'monthly_review': html = screenMonthlyReview(); break;
     case 'library': html = screenLibrary(); break;
